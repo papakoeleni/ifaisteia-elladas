@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="el">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Σεισμοί και ηφαίστεια στην Ελλάδα — διαδραστικό κουίζ</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 18px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: linear-gradient(140deg, #e7f2f7, #f8f2e9); color: #173044; }
+    main { max-width: 860px; margin: auto; padding: 28px 20px 60px; }
+    .card { background: white; border-radius: 22px; box-shadow: 0 16px 42px #17304418; padding: clamp(24px, 5vw, 48px); }
+    h1 { font-size: clamp(1.7rem, 5vw, 2.5rem); line-height: 1.2; margin: 0 0 14px; }
+    h2 { font-size: clamp(1.35rem, 3vw, 1.9rem); line-height: 1.35; margin: 22px 0; }
+    p { line-height: 1.55; }
+    .eyebrow { color: #186c81; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; font-size: .82rem; }
+    .small { color: #455e6e; }
+    .topline { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-weight: 700; }
+    .track { height: 12px; border-radius: 20px; background: #e4edf1; margin: 20px 0 8px; overflow: hidden; }
+    .bar { height: 100%; background: #158a91; transition: width .25s ease; }
+    figure { margin: 0 0 22px; }
+    figure img { display: block; width: 100%; max-height: 270px; object-fit: cover; border-radius: 12px; background: #e4edf1; }
+    figcaption { margin-top: 7px; color: #455e6e; font-size: .8rem; line-height: 1.4; }
+    .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 26px 0; }
+    button { font: inherit; cursor: pointer; }
+    .choice { width: 100%; min-height: 92px; text-align: left; padding: 16px 18px; border: 2px solid #c8dce2; border-radius: 14px; background: #f7fbfc; color: #173044; font-weight: 650; line-height: 1.35; }
+    .choice:hover:not(:disabled) { border-color: #17828b; background: #e8f7f6; }
+    .choice:disabled { cursor: default; opacity: 1; }
+    .choice.correct { border-color: #197852; background: #e4f7ed; }
+    .choice.wrong { border-color: #b44242; background: #fff0ef; }
+    button:focus-visible { outline: 4px solid #e8a43d; outline-offset: 3px; }
+    .feedback { border-left: 6px solid #197852; background: #eaf8f0; border-radius: 8px; padding: 14px 18px; margin: 20px 0; }
+    .feedback.try { border-color: #b44242; background: #fff2ef; }
+    .feedback strong { display: block; font-size: 1.12rem; margin-bottom: 5px; }
+    .feedback p { margin: 0; }
+    .primary { border: 0; border-radius: 12px; background: #086c76; color: white; padding: 14px 25px; font-weight: 750; }
+    .primary:hover { background: #07545c; }
+    .primary:disabled { opacity: .5; cursor: default; }
+    footer { margin-top: 20px; font-size: .85rem; color: #455e6e; }
+    [hidden] { display: none !important; }
+    @media (max-width: 650px) { .choices { grid-template-columns: 1fr; } .choice { min-height: 70px; } }
+    @media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
+  </style>
+</head>
+<body>
+<main>
+  <section class="card" id="intro">
+    <div class="eyebrow">Γεωλογία – Γεωγραφία · Β΄ Γυμνασίου</div>
+    <h1>Σεισμοί και ηφαίστεια στην Ελλάδα</h1>
+    <p>Πέντε ερωτήσεις για το Ελληνικό Τόξο και τη σεισμική και ηφαιστειακή δράση. Επίλεξε μία απάντηση κάθε φορά και διάβασε την ανατροφοδότηση.</p>
+    <p class="small">Δεν υπάρχει χρονόμετρο. Μπορείς να εργαστείς στον δικό σου ρυθμό ή να απαντήσετε όλοι μαζί στην τάξη. Οι εικόνες είναι σχηματικές εικονογραφήσεις και δεν αποτελούν πραγματικά γεωλογικά δεδομένα.</p>
+    <button class="primary" id="start" type="button">Έναρξη κουίζ</button>
+  </section>
+
+  <section class="card" id="quiz" hidden aria-labelledby="question">
+    <div class="topline"><span id="position"></span><span id="score"></span></div>
+    <div class="track" role="progressbar" aria-label="Πρόοδος κουίζ" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" id="progress"><div class="bar" id="bar"></div></div>
+    <h2 id="question" tabindex="-1"></h2>
+    <figure><img id="illustration" alt=""><figcaption id="image-caption"></figcaption></figure>
+    <div class="choices" id="choices" role="group" aria-label="Πιθανές απαντήσεις"></div>
+    <div id="feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+    <button class="primary" id="next" type="button" hidden>Επόμενη ερώτηση</button>
+  </section>
+
+  <section class="card" id="result" hidden>
+    <div class="eyebrow">Ολοκλήρωση</div>
+    <h1 id="result-title" tabindex="-1">Ολοκλήρωσες το κουίζ!</h1>
+    <p id="result-text"></p>
+    <p class="small">Οι λανθασμένες απαντήσεις δείχνουν ποιες έννοιες αξίζει να ξανασυζητήσουμε. Μπορείς να δοκιμάσεις ξανά.</p>
+    <button class="primary" id="restart" type="button">Νέα προσπάθεια</button>
+  </section>
+  <footer>Διδακτικό υλικό για την ανασχεδιασμένη δραστηριότητα του μαθήματος 9. Λειτουργεί χωρίς σύνδεση στο διαδίκτυο.</footer>
+</main>
+<script>
+  "use strict";
+  // The image data is embedded below to keep this HTML file self-contained.
+  const illustrations = {"model":"images/model.png","subduction":"images/subduction.png","volcanoes":"images/volcanoes.png","seismic":"images/seismic.png"};
+  const questions = [
+    {
+      text: "Γιατί η Ελλάδα παρουσιάζει έντονη σεισμική και ηφαιστειακή δραστηριότητα;",
+      image: "model",
+      alt: "Δύο μαθητές εξετάζουν ένα μοντέλο με στρώματα της Γης και μια πλάκα που κατευθύνεται κάτω από άλλη.",
+      caption: "Σχηματικό μοντέλο της κίνησης των πλακών.",
+      choices: ["Επειδή έχει πολλά νησιά.", "Επειδή βρίσκεται κοντά σε περιοχή όπου συγκλίνουν λιθοσφαιρικές πλάκες.", "Επειδή περιβάλλεται από θάλασσα.", "Επειδή έχει ψηλά βουνά."],
+      answer: 1,
+      right: "Η κίνηση και η σύγκλιση των πλακών συνδέονται με τη σεισμική και ηφαιστειακή δράση.",
+      wrong: "Σκέψου τι συμβαίνει στο υπέδαφος όταν δύο λιθοσφαιρικές πλάκες πλησιάζουν η μία την άλλη."
+    },
+    {
+      text: "Τι συμβαίνει κατά την καταβύθιση στο Ελληνικό Τόξο;",
+      image: "subduction",
+      alt: "Σχηματική τομή: μια πλάκα κάτω από τη θάλασσα βυθίζεται κάτω από άλλη περιοχή και φαίνεται ηφαίστειο στην επιφάνεια.",
+      caption: "Σχηματική απεικόνιση της καταβύθισης.",
+      choices: ["Η αφρικανική πλάκα βυθίζεται κάτω από την περιοχή του Αιγαίου.", "Οι λιθοσφαιρικές πλάκες σταματούν να κινούνται.", "Το νερό της θάλασσας βυθίζεται κάτω από τη στεριά.", "Τα ηφαίστεια σπρώχνουν τις πλάκες προς τα έξω."],
+      answer: 0,
+      right: "Η καταβύθιση είναι η βύθιση μιας λιθοσφαιρικής πλάκας κάτω από μια άλλη περιοχή.",
+      wrong: "Θυμήσου ότι στην καταβύθιση κινείται μια πλάκα, όχι το νερό ή ένα ηφαίστειο."
+    },
+    {
+      text: "Ποιες από τις παρακάτω περιοχές συνδέονται με το ηφαιστειακό τόξο του Αιγαίου;",
+      image: "volcanoes",
+      alt: "Τρεις εικονογραφημένες όψεις ηφαιστειακού τοπίου: απόκρημνη ακτή, σκούρα πετρώματα και κρατήρας.",
+      caption: "Καλλιτεχνικές όψεις ηφαιστειακών τοπίων· δεν προσδιορίζουν συγκεκριμένες περιοχές.",
+      choices: ["Μήλος και Σαντορίνη.", "Όλυμπος και Πίνδος.", "Αθήνα και Λάρισα.", "Κρήτη και Ρόδος ως ηφαιστειακά κέντρα."],
+      answer: 0,
+      right: "Η Μήλος και η Σαντορίνη είναι περιοχές ηφαιστειακής δράσης του Αιγαίου.",
+      wrong: "Ξεχώρισε τα ηφαίστεια από τα βουνά, τις πόλεις και τις άλλες περιοχές του Ελληνικού Τόξου."
+    },
+    {
+      text: "Πού συμβαίνουν οι περισσότεροι σεισμοί στον ελληνικό χώρο;",
+      image: "seismic",
+      alt: "Δύο μαθητές μελετούν μια αφαιρετική απεικόνιση με σύμβολα σεισμών σε θαλάσσιες και χερσαίες περιοχές.",
+      caption: "Καλλιτεχνική εικόνα για τη συζήτηση των σεισμών· τα σύμβολα δεν είναι πραγματικές μετρήσεις.",
+      choices: ["Μόνο στα βουνά.", "Κυρίως στη θάλασσα.", "Μόνο στις μεγάλες πόλεις.", "Με την ίδια συχνότητα σε κάθε περιοχή."],
+      answer: 1,
+      right: "Οι περισσότεροι σεισμοί συμβαίνουν σε θαλάσσιες περιοχές, αλλά σεισμοί γίνονται και στη στεριά.",
+      wrong: "Θυμήσου τη διάκριση «στεριά ή θάλασσα». Το «κυρίως» δεν σημαίνει «αποκλειστικά»."
+    },
+    {
+      text: "Γιατί συμβαίνουν πολλοί σεισμοί στη θάλασσα γύρω από την Ελλάδα;",
+      image: "subduction",
+      alt: "Σχηματική τομή που δείχνει ότι οι πλάκες της Γης συνεχίζονται κάτω από τον θαλάσσιο πυθμένα.",
+      caption: "Οι γεωλογικές διεργασίες συνεχίζονται και κάτω από τη θάλασσα.",
+      choices: ["Επειδή τα κύματα προκαλούν σεισμούς.", "Επειδή σεισμογενείς ζώνες εκτείνονται και κάτω από τη θάλασσα.", "Επειδή στη στεριά οι πλάκες δεν κινούνται.", "Επειδή κάθε υποθαλάσσιος σεισμός προκαλεί έκρηξη ηφαιστείου."],
+      answer: 1,
+      right: "Οι γεωλογικές διεργασίες συνεχίζονται κάτω από τον θαλάσσιο πυθμένα· το νερό δεν προκαλεί τους σεισμούς.",
+      wrong: "Σκέψου τι υπάρχει κάτω από τη θάλασσα και κινείται, πέρα από το νερό και τα κύματα."
+    }
+  ];
+
+  const $ = id => document.getElementById(id);
+  let index = 0;
+  let points = 0;
+  let answered = false;
+
+  function showQuestion() {
+    answered = false;
+    const item = questions[index];
+    $("position").textContent = `Ερώτηση ${index + 1} από ${questions.length}`;
+    $("score").textContent = `Σωστές: ${points}`;
+    $("progress").setAttribute("aria-valuenow", String(index));
+    $("bar").style.width = `${100 * index / questions.length}%`;
+    $("question").textContent = item.text;
+    $("illustration").src = illustrations[item.image];
+    $("illustration").alt = item.alt;
+    $("image-caption").textContent = item.caption;
+    $("choices").replaceChildren();
+    item.choices.forEach((choice, n) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "choice";
+      button.textContent = `${String.fromCharCode(65 + n)}. ${choice}`;
+      button.addEventListener("click", () => choose(n));
+      $("choices").append(button);
+    });
+    $("feedback").hidden = true;
+    $("feedback").replaceChildren();
+    $("next").hidden = true;
+    $("next").textContent = index === questions.length - 1 ? "Δες το αποτέλεσμα" : "Επόμενη ερώτηση";
+    $("question").focus();
+  }
+
+  function choose(selected) {
+    if (answered) return;
+    answered = true;
+    const item = questions[index];
+    const isRight = selected === item.answer;
+    if (isRight) points++;
+    const buttons = [...$("choices").querySelectorAll("button")];
+    buttons.forEach((button, n) => {
+      button.disabled = true;
+      if (n === item.answer) button.classList.add("correct");
+      if (n === selected && !isRight) button.classList.add("wrong");
+    });
+    $("score").textContent = `Σωστές: ${points}`;
+    $("feedback").className = isRight ? "feedback" : "feedback try";
+    const heading = document.createElement("strong");
+    heading.textContent = isRight ? "Σωστά!" : `Ας το ξανασκεφτούμε. Σωστή απάντηση: ${String.fromCharCode(65 + item.answer)}.`;
+    const detail = document.createElement("p");
+    detail.textContent = isRight ? item.right : `${item.wrong} ${item.right}`;
+    $("feedback").replaceChildren(heading, detail);
+    $("feedback").hidden = false;
+    $("next").hidden = false;
+    $("next").focus();
+  }
+
+  function start() {
+    index = 0;
+    points = 0;
+    $("intro").hidden = true;
+    $("result").hidden = true;
+    $("quiz").hidden = false;
+    showQuestion();
+  }
+
+  $("start").addEventListener("click", start);
+  $("restart").addEventListener("click", start);
+  $("next").addEventListener("click", () => {
+    if (!answered) return;
+    index++;
+    if (index < questions.length) return showQuestion();
+    $("quiz").hidden = true;
+    $("result").hidden = false;
+    $("result-text").textContent = `Απάντησες σωστά σε ${points} από τις ${questions.length} ερωτήσεις.`;
+    $("result-title").focus();
+  });
+</script>
+</body>
+</html>
