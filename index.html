@@ -1,0 +1,2224 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Διαδραστικός Γεωφυσικός Χάρτης Ελλάδας — Τα 4 Ενεργά Ηφαίστεια</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- MapLibre GL JS v4 (Crisp Vector Rendering at Every Zoom Level) -->
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin=""></script>
+
+  <!-- Google Fonts: Inter & Noto Sans for crisp Greek cartographic typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Full-Viewport Map Layout */
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: 'Inter', 'Noto Sans', 'Segoe UI', system-ui, sans-serif;
+      background-color: #d6e7f4;
+      color: #1e293b;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      background-color: #d6e7f4;
+      z-index: 1;
+    }
+
+    /* Hide default MapLibre attribution (we render clean, compliant attribution bottom-right) */
+    .maplibregl-ctrl-attrib {
+      display: none !important;
+    }
+
+    /* Accessible Keyboard Focus Rings */
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+      outline: 3px solid #f59e0b !important;
+      outline-offset: 2px !important;
+    }
+
+    /* Dynamic Font Scaling for Visually Impaired Students */
+    body.a11y-scale-125 .scalable-ui {
+      font-size: 0.96rem !important;
+    }
+    body.a11y-scale-150 .scalable-ui {
+      font-size: 1.1rem !important;
+    }
+    body.a11y-scale-125 .scalable-modal-text {
+      font-size: 1.08rem !important;
+      line-height: 1.66 !important;
+    }
+    body.a11y-scale-150 .scalable-modal-text {
+      font-size: 1.24rem !important;
+      line-height: 1.74 !important;
+    }
+
+    /* High Contrast UI Mode */
+    body.high-contrast-ui .glass-panel {
+      background-color: #ffffff !important;
+      border: 2px solid #0f172a !important;
+      color: #000000 !important;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3) !important;
+    }
+    body.high-contrast-ui .volcano-map-label,
+    body.high-contrast-ui .gis-place-label,
+    body.high-contrast-ui .gis-physical-label {
+      color: #000000 !important;
+      font-weight: 800 !important;
+      text-shadow:
+        0 0 4px #ffffff,
+        1.5px 1.5px 0 #ffffff,
+       -1.5px -1.5px 0 #ffffff,
+        1.5px -1.5px 0 #ffffff,
+       -1.5px 1.5px 0 #ffffff !important;
+    }
+
+    /* =========================================================================
+       NATURAL CARTOGRAPHIC VOLCANO LABELS (NO BOX, NO BACKGROUND, NO DOT)
+       ========================================================================= */
+    .volcano-marker-root {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .volcano-map-label {
+      background: transparent;
+      border: none;
+      padding: 3px 4px;
+      margin: 0;
+      font-family: 'Inter', 'Noto Sans', 'Segoe UI', sans-serif;
+      font-weight: 600;
+      line-height: 1.15;
+      color: #2c3338;
+      white-space: nowrap;
+      cursor: pointer;
+      pointer-events: auto;
+      text-shadow:
+        0 0 3px rgba(255, 255, 255, 0.96),
+        1px 1px 0 rgba(255, 255, 255, 0.96),
+       -1px -1px 0 rgba(255, 255, 255, 0.96),
+        1px -1px 0 rgba(255, 255, 255, 0.96),
+       -1px 1px 0 rgba(255, 255, 255, 0.96);
+      transition: font-size 0.12s ease-out, color 0.15s ease;
+    }
+
+    .volcano-map-label:hover {
+      color: #b91c1c;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .volcano-icon-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: none;
+      padding: 2px;
+      margin: 0;
+      cursor: pointer;
+      pointer-events: auto;
+      transition: transform 0.16s ease;
+    }
+
+    .volcano-icon-btn:hover,
+    .volcano-icon-btn:active {
+      transform: scale(1.16);
+    }
+
+    .volcano-icon-btn svg {
+      filter: drop-shadow(0 1.5px 2.5px rgba(0, 0, 0, 0.45));
+      transition: width 0.12s ease-out, height 0.12s ease-out;
+    }
+
+    /* GIS Thematic Overlay Labels */
+    .gis-physical-label {
+      pointer-events: none;
+      user-select: none;
+      white-space: nowrap;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-shadow:
+        0 0 3px rgba(255, 255, 255, 0.92),
+        1px 1px 0 rgba(255, 255, 255, 0.92),
+       -1px -1px 0 rgba(255, 255, 255, 0.92);
+    }
+    .gis-physical-sea {
+      color: #0369a1;
+      font-style: italic;
+    }
+    .gis-physical-mountain {
+      color: #5c3d24;
+    }
+
+    .gis-place-label {
+      pointer-events: none;
+      user-select: none;
+      white-space: nowrap;
+      font-weight: 600;
+      color: #1e293b;
+      text-shadow:
+        0 0 3px rgba(255, 255, 255, 0.95),
+        1px 1px 0 rgba(255, 255, 255, 0.95),
+       -1px -1px 0 rgba(255, 255, 255, 0.95);
+    }
+
+    /* Smooth Modal Entrance */
+    @keyframes modalSlideUp {
+      from { opacity: 0; transform: translateY(12px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-modal {
+      animation: modalSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.42);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Full-Viewport MapLibre GL JS Canvas -->
+  <div id="map" role="application" aria-label="Διαδραστικός Γεωφυσικός Χάρτης Ελλάδας — Τα 4 Ενεργά Ηφαίστεια"></div>
+
+  <!-- Map Loading Pill (Auto-hides once map style loads) -->
+  <div id="mapLoadingBadge" class="fixed top-16 left-3 z-[1050] bg-[#14324c]/92 text-white text-xs font-bold px-3.5 py-2 rounded-2xl shadow-lg flex items-center gap-2 backdrop-blur-md">
+    <span class="w-3.5 h-3.5 border-2 border-white/30 border-t-amber-300 rounded-full animate-spin"></span>
+    <span>Φόρτωση διανυσματικού χάρτη Ελλάδας...</span>
+  </div>
+
+  <!-- Global Non-Blocking Toast -->
+  <div id="globalToast" role="status" aria-live="polite" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[1600] bg-[#14324c] text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-xl border border-slate-600/60 max-w-[90vw] text-center"></div>
+
+  <!-- ======================================================================= -->
+  <!-- TOP-LEFT: TITLE & UNOBTRUSIVE DISCOVERY COUNTER PILL                    -->
+  <!-- ======================================================================= -->
+  <div class="fixed top-3 left-3 z-[1000] pointer-events-none max-w-[calc(100vw-260px)]">
+    <div class="glass-panel pointer-events-auto bg-[#faf8f5]/94 backdrop-blur-md border border-slate-300/90 shadow-md rounded-2xl px-3.5 py-2 flex items-center gap-2.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-[#c83e2b] shrink-0"></span>
+      <div class="leading-tight min-w-0">
+        <h1 class="text-xs sm:text-sm font-extrabold text-[#14324c] truncate scalable-ui">Γεωφυσικός Χάρτης Ελλάδας • Ενεργά Ηφαίστεια</h1>
+        <div id="topDiscoveryCounter" class="text-[11px] font-bold text-[#c83e2b] scalable-ui" aria-live="polite">
+          Ανακαλύφθηκαν: 0 / 4
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- TOP-RIGHT: 3 COMPACT TOOLBAR BUTTONS                                    -->
+  <!-- ======================================================================= -->
+  <div class="fixed top-3 right-3 z-[1000] flex items-center gap-1.5 sm:gap-2">
+    <button
+      type="button"
+      id="layersPanelBtn"
+      onclick="toggleFloatingPanel('layersPanel')"
+      aria-expanded="false"
+      aria-controls="layersPanel"
+      class="glass-panel bg-[#faf8f5]/94 hover:bg-white active:scale-95 backdrop-blur-md border border-slate-300/90 shadow-md rounded-2xl px-3 py-2 text-xs font-bold text-[#14324c] flex items-center gap-1.5 transition cursor-pointer scalable-ui"
+    >
+      <span>🗺</span>
+      <span class="hidden sm:inline">Υπόβαθρα &amp; Επίπεδα</span>
+    </button>
+
+    <button
+      type="button"
+      id="a11yPanelBtn"
+      onclick="toggleFloatingPanel('a11yPanel')"
+      aria-expanded="false"
+      aria-controls="a11yPanel"
+      class="glass-panel bg-[#faf8f5]/94 hover:bg-white active:scale-95 backdrop-blur-md border border-slate-300/90 shadow-md rounded-2xl px-3 py-2 text-xs font-bold text-[#14324c] flex items-center gap-1.5 transition cursor-pointer scalable-ui"
+    >
+      <span>♿</span>
+      <span class="hidden sm:inline">Προσβασιμότητα</span>
+    </button>
+
+    <button
+      type="button"
+      id="teacherToggleBtn"
+      onclick="toggleTeacherDrawer()"
+      aria-expanded="false"
+      aria-controls="teacherDrawer"
+      class="bg-[#14324c]/95 hover:bg-[#14324c] active:scale-95 text-white text-xs font-bold px-3.5 py-2 rounded-2xl shadow-md border border-slate-700/60 backdrop-blur-md flex items-center gap-1.5 transition cursor-pointer scalable-ui"
+    >
+      <span>⚙</span>
+      <span>Εκπαιδευτικός</span>
+    </button>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- FLOATING PANEL: ΥΠΟΒΑΘΡΑ & ΘΕΜΑΤΙΚΑ ΕΠΙΠΕΔΑ GIS                         -->
+  <!-- ======================================================================= -->
+  <section
+    id="layersPanel"
+    aria-label="Επιλογή υποβάθρου χάρτη και θεματικών επιπέδων GIS"
+    class="glass-panel hidden fixed top-16 right-3 z-[1100] w-80 max-w-[calc(100vw-24px)] bg-[#faf8f5]/96 backdrop-blur-xl border border-slate-300/90 shadow-2xl rounded-3xl p-4 space-y-3.5 max-h-[78vh] overflow-y-auto custom-scroll"
+  >
+    <div class="flex items-center justify-between">
+      <h2 class="text-xs font-extrabold uppercase tracking-wider text-[#14324c]">Υπόβαθρα &amp; Επίπεδα GIS</h2>
+      <button
+        type="button"
+        onclick="closeAllFloatingPanels()"
+        aria-label="Κλείσιμο πίνακα υποβάθρων"
+        class="w-7 h-7 rounded-xl hover:bg-slate-200/70 text-slate-600 font-bold text-lg leading-none flex items-center justify-center cursor-pointer"
+      >&times;</button>
+    </div>
+
+    <!-- 4 Free Watermark-Free GIS Basemaps -->
+    <div class="space-y-1.5" role="radiogroup" aria-label="Επιλογή υποβάθρου χάρτη">
+      <button type="button" data-basemap="liberty" onclick="switchBasemap('liberty')" class="basemap-btn w-full text-left px-3 py-2.5 rounded-2xl border text-xs font-bold transition cursor-pointer flex items-center justify-between">
+        <span>🏔 Γεωφυσικός Διανυσματικός</span>
+        <span class="text-[10px] opacity-80">Προεπιλογή</span>
+      </button>
+      <button type="button" data-basemap="positron" onclick="switchBasemap('positron')" class="basemap-btn w-full text-left px-3 py-2.5 rounded-2xl border text-xs font-bold transition cursor-pointer flex items-center justify-between">
+        <span>👁 Υψηλής Αντίθεσης</span>
+        <span class="text-[10px] opacity-80">Προσβασιμότητα</span>
+      </button>
+      <button type="button" data-basemap="opentopomap" onclick="switchBasemap('opentopomap')" class="basemap-btn w-full text-left px-3 py-2.5 rounded-2xl border text-xs font-bold transition cursor-pointer flex items-center justify-between">
+        <span>⛰ OpenTopoMap (Ισοϋψείς)</span>
+        <span class="text-[10px] opacity-80">Τοπογραφικός</span>
+      </button>
+      <button type="button" data-basemap="ocean" onclick="switchBasemap('ocean')" class="basemap-btn w-full text-left px-3 py-2.5 rounded-2xl border text-xs font-bold transition cursor-pointer flex items-center justify-between">
+        <span>🌊 Βαθυμετρία Αιγαίου</span>
+        <span class="text-[10px] opacity-80">Esri Ocean</span>
+      </button>
+    </div>
+
+    <!-- Optional 3D Terrain Relief Toggle -->
+    <div class="pt-2 border-t border-slate-200/90">
+      <button
+        type="button"
+        id="terrain3dPanelBtn"
+        onclick="toggle3DTerrain()"
+        aria-pressed="false"
+        class="w-full px-3 py-2.5 rounded-2xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#14324c] flex items-center justify-between transition cursor-pointer"
+      >
+        <span>🗻 3D Ανάγλυφο (AWS Terrain)</span>
+        <span id="terrain3dBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-slate-200 text-slate-700">Όχι</span>
+      </button>
+    </div>
+
+    <!-- 3 Toggleable GIS Thematic Layers -->
+    <div class="pt-2 border-t border-slate-200/90 space-y-2">
+      <h3 class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Θεματικά Επίπεδα GIS</h3>
+
+      <label class="flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 cursor-pointer py-0.5">
+        <span>Οροσειρές &amp; Πελάγη</span>
+        <input type="checkbox" id="chkPhysical" checked onchange="toggleThematicLayer('physical', this.checked)" class="w-4 h-4 accent-[#14324c] cursor-pointer" />
+      </label>
+
+      <label class="flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 cursor-pointer py-0.5">
+        <span>Πόλεις &amp; Νησιά</span>
+        <input type="checkbox" id="chkPlaces" checked onchange="toggleThematicLayer('places', this.checked)" class="w-4 h-4 accent-[#14324c] cursor-pointer" />
+      </label>
+
+      <label class="flex items-center justify-between gap-2 text-xs font-semibold text-[#c83e2b] cursor-pointer py-0.5">
+        <span>Ελληνικό Ηφαιστειακό Τόξο</span>
+        <input type="checkbox" id="chkArc" onchange="toggleThematicLayer('arc', this.checked)" class="w-4 h-4 accent-[#c83e2b] cursor-pointer" />
+      </label>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- FLOATING PANEL: ΠΡΟΣΒΑΣΙΜΟΤΗΤΑ (ACCESSIBILITY DRAWER)                   -->
+  <!-- ======================================================================= -->
+  <section
+    id="a11yPanel"
+    aria-label="Ρυθμίσεις προσβασιμότητας"
+    class="glass-panel hidden fixed top-16 right-3 z-[1100] w-72 max-w-[calc(100vw-24px)] bg-[#faf8f5]/96 backdrop-blur-xl border border-slate-300/90 shadow-2xl rounded-3xl p-4 space-y-3.5"
+  >
+    <div class="flex items-center justify-between">
+      <h2 class="text-xs font-extrabold uppercase tracking-wider text-[#14324c]">♿ Προσβασιμότητα</h2>
+      <button
+        type="button"
+        onclick="closeAllFloatingPanels()"
+        aria-label="Κλείσιμο πίνακα προσβασιμότητας"
+        class="w-7 h-7 rounded-xl hover:bg-slate-200/70 text-slate-600 font-bold text-lg leading-none flex items-center justify-center cursor-pointer"
+      >&times;</button>
+    </div>
+
+    <div class="space-y-1.5">
+      <div class="text-[11px] font-bold text-slate-700">Κλίμακα Γραμμάτων &amp; Ετικετών</div>
+      <div class="grid grid-cols-3 gap-1.5">
+        <button type="button" data-scale="1" onclick="setFontScale(1)" class="scale-btn py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition">100%</button>
+        <button type="button" data-scale="1.25" onclick="setFontScale(1.25)" class="scale-btn py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition">125%</button>
+        <button type="button" data-scale="1.5" onclick="setFontScale(1.5)" class="scale-btn py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition">150%</button>
+      </div>
+    </div>
+
+    <div class="pt-1 border-t border-slate-200">
+      <button
+        type="button"
+        id="highContrastToggleBtn"
+        onclick="toggleHighContrastMode()"
+        aria-pressed="false"
+        class="w-full px-3 py-2.5 rounded-2xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#14324c] flex items-center justify-between transition cursor-pointer"
+      >
+        <span>👁 Υψηλή Αντίθεση UI</span>
+        <span id="highContrastBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-slate-200 text-slate-700">Όχι</span>
+      </button>
+    </div>
+
+    <div class="bg-slate-100/90 rounded-2xl p-2.5 text-[11px] text-slate-700 space-y-1">
+      <div class="font-bold text-[#14324c]">Πλοήγηση με Πληκτρολόγιο:</div>
+      <div>• <b>Βελάκια</b>: Μετακίνηση χάρτη</div>
+      <div>• <b>+ / −</b>: Μεγέθυνση / Σμίκρυνση</div>
+      <div>• <b>R</b>: Επαναφορά στην Ελλάδα</div>
+      <div>• <b>Esc</b>: Κλείσιμο παραθύρων</div>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- BOTTOM-LEFT: COMPACT COLLAPSIBLE LEGEND & LIVE ZOOM BADGE               -->
+  <!-- ======================================================================= -->
+  <div class="glass-panel fixed bottom-4 left-4 z-[1000] bg-[#faf8f5]/94 backdrop-blur-md border border-slate-300/90 shadow-lg rounded-2xl p-3 max-w-[260px]">
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-[#14324c]">Υπόμνημα</span>
+        <span id="legendZoomBadge" class="text-[10px] font-extrabold text-[#14324c] bg-slate-200/85 px-1.5 py-0.5 rounded">Zoom: 6.1</span>
+      </div>
+      <button
+        type="button"
+        id="legendToggleBtn"
+        onclick="toggleLegend()"
+        aria-label="Εμφάνιση ή απόκρυψη υπομνήματος"
+        class="w-6 h-6 rounded-lg hover:bg-slate-200/80 text-slate-700 font-bold text-sm flex items-center justify-center cursor-pointer"
+      >−</button>
+    </div>
+
+    <div id="legendBody" class="mt-2 space-y-2">
+      <div>
+        <div class="text-[10px] font-semibold text-slate-600 mb-1">Υψομετρική Κλίμακα &amp; Βάθος (μ.)</div>
+        <div class="w-full h-2.5 rounded overflow-hidden flex border border-slate-300">
+          <div class="flex-1 bg-[#1e40af]" title="Βάθος > 2000 μ."></div>
+          <div class="flex-1 bg-[#3b82f6]" title="Βάθος 500–2000 μ."></div>
+          <div class="flex-1 bg-[#9ecae8]" title="Βάθος 0–200 μ."></div>
+          <div class="flex-1 bg-[#b7d6a5]" title="Πεδιάδες 0–200 μ."></div>
+          <div class="flex-1 bg-[#e6d5a3]" title="Λόφοι 200–600 μ."></div>
+          <div class="flex-1 bg-[#c59b6d]" title="Όρη 600–1500 μ."></div>
+          <div class="flex-1 bg-[#7c5838]" title="Υψηλά Όρη > 1500 μ."></div>
+        </div>
+        <div class="flex justify-between text-[9px] font-semibold text-slate-500 mt-0.5">
+          <span>-2000</span>
+          <span>0μ</span>
+          <span>600</span>
+          <span>&gt;2000</span>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between text-[10.5px] text-slate-700 pt-1.5 border-t border-slate-200/90 gap-2">
+        <div id="legendVolcanoRow" class="hidden items-center gap-1 text-[#c83e2b] font-bold">
+          <svg width="14" height="14" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M8 56L25 24H39L56 56H8Z" fill="#7c2d12" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M25 24H39L42 30L37 28L34 36L31 29L27 34L25 24Z" fill="#ef4444"/>
+          </svg>
+          <span>Ενεργό Ηφαίστειο</span>
+        </div>
+        <span id="legendDiscoveryStatus" class="text-[10px] font-bold text-[#14324c]">Εντοπίστηκαν: 0/4</span>
+        <span class="text-[9.5px] font-extrabold text-[#14324c] bg-slate-200/80 px-1.5 py-0.5 rounded">Β ↑</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- BOTTOM-RIGHT: LARGE 48x48px ACCESSIBLE NAV CONTROLS + ATTRIBUTION       -->
+  <!-- ======================================================================= -->
+  <div class="fixed bottom-4 right-4 z-[1000] flex flex-col items-end gap-2">
+    <div class="glass-panel bg-[#faf8f5]/95 backdrop-blur-md border border-slate-300/90 shadow-xl rounded-2xl p-1.5 flex flex-col gap-1.5">
+      <button
+        type="button"
+        onclick="zoomInMap()"
+        title="Μεγέθυνση (+)"
+        aria-label="Μεγέθυνση χάρτη"
+        class="w-12 h-12 rounded-xl bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-200/80 flex items-center justify-center text-[#14324c] font-extrabold text-2xl transition cursor-pointer"
+      >+</button>
+      <button
+        type="button"
+        onclick="zoomOutMap()"
+        title="Σμίκρυνση (−)"
+        aria-label="Σμίκρυνση χάρτη"
+        class="w-12 h-12 rounded-xl bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-200/80 flex items-center justify-center text-[#14324c] font-extrabold text-2xl transition cursor-pointer"
+      >−</button>
+      <button
+        type="button"
+        id="nav3dBtn"
+        onclick="toggle3DTerrain()"
+        title="Εναλλαγή 3D Ανάγλυφου"
+        aria-label="Εναλλαγή 3D Ανάγλυφου"
+        aria-pressed="false"
+        class="w-12 h-12 rounded-xl bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-200/80 flex flex-col items-center justify-center text-[#14324c] font-extrabold text-xs leading-tight transition cursor-pointer"
+      >
+        <span>3D</span>
+      </button>
+      <button
+        type="button"
+        onclick="resetGreeceView()"
+        title="Επαναφορά Ελλάδας (R)"
+        aria-label="Επαναφορά αρχικής προβολής Ελλάδας"
+        class="w-12 h-12 rounded-xl bg-[#14324c] hover:bg-[#1e466b] active:scale-95 text-white flex flex-col items-center justify-center font-bold text-[10px] leading-tight transition cursor-pointer"
+      >
+        <span class="text-sm leading-none">⌂</span>
+        <span>Ελλάδα</span>
+      </button>
+    </div>
+
+    <!-- Clean, Compliant Open-Data Attribution Bar -->
+    <div id="mapAttributionBar" class="glass-panel bg-[#faf8f5]/90 backdrop-blur-sm border border-slate-300/80 rounded-xl px-2.5 py-1 text-[9.5px] font-medium text-slate-600 shadow-sm max-w-[280px] text-right">
+      © OpenFreeMap • © OpenStreetMap • AWS Terrain Tiles
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- EDUCATOR MODE SLIDE-OVER DRAWER («⚙ Εκπαιδευτικός»)                     -->
+  <!-- ======================================================================= -->
+  <aside
+    id="teacherDrawer"
+    aria-label="Πίνακας Εκπαιδευτικού"
+    class="fixed top-0 right-0 h-full w-full max-w-md bg-white/98 backdrop-blur-xl shadow-2xl border-l border-slate-200 z-[1500] transform translate-x-full transition-transform duration-300 ease-out flex flex-col"
+  >
+    <div class="bg-[#14324c] text-white px-5 py-4 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-2.5">
+        <span class="w-9 h-9 rounded-xl bg-amber-400/20 text-amber-300 flex items-center justify-center text-lg">⚙</span>
+        <div>
+          <h2 class="text-sm font-extrabold">Λειτουργία Εκπαιδευτικού</h2>
+          <p class="text-[11px] text-slate-300">Zoom ανακάλυψης, 12 φωτογραφίες &amp; εξαγωγή HTML</p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onclick="toggleTeacherDrawer(false)"
+        aria-label="Κλείσιμο πίνακα εκπαιδευτικού"
+        class="w-8 h-8 rounded-lg hover:bg-white/15 text-slate-200 hover:text-white text-2xl leading-none flex items-center justify-center cursor-pointer"
+      >&times;</button>
+    </div>
+
+    <div class="p-4 space-y-4 overflow-y-auto custom-scroll flex-1">
+      <!-- Discovery Zoom Slider -->
+      <div class="bg-[#faf8f5] border border-slate-200 rounded-2xl p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <label for="discoveryZoomSlider" class="text-xs font-extrabold text-[#14324c]">Όριο Zoom Ανακάλυψης</label>
+          <span id="discoveryZoomValue" class="text-xs font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-lg">10.0</span>
+        </div>
+        <input
+          type="range"
+          id="discoveryZoomSlider"
+          min="9.0"
+          max="12.0"
+          step="0.5"
+          value="10.0"
+          oninput="updateDiscoveryZoom(this.value)"
+          class="w-full accent-[#14324c] cursor-pointer"
+        />
+        <div class="flex items-center justify-between text-[10.5px] text-slate-600">
+          <span>9.0 (ευρύτερα)</span>
+          <span id="liveZoomReadout" class="font-extrabold text-[#14324c]">Τρέχον Zoom: 6.1</span>
+          <span>12.0 (πολύ κοντά)</span>
+        </div>
+      </div>
+
+      <!-- Discovery Reset / Reveal Actions -->
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onclick="resetDiscoveries()"
+          class="text-xs font-bold text-amber-950 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl px-3 py-2.5 transition cursor-pointer"
+        >🔄 Επαναφορά Ανακάλυψης</button>
+        <button
+          type="button"
+          onclick="revealAllVolcanoes()"
+          class="text-xs font-bold text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl px-3 py-2.5 transition cursor-pointer"
+        >👁 Εμφάνιση Όλων (4/4)</button>
+      </div>
+
+      <!-- Quick Fly-To for Teacher Preview -->
+      <div class="space-y-1.5">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Γρήγορη Μετάβαση (Έλεγχος)</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button type="button" onclick="flyToVolcano('methana')" class="text-xs font-bold bg-slate-100 hover:bg-red-50 hover:text-[#c83e2b] border border-slate-200 rounded-xl px-3 py-2 text-left transition cursor-pointer">🌋 Μέθανα</button>
+          <button type="button" onclick="flyToVolcano('milos')" class="text-xs font-bold bg-slate-100 hover:bg-red-50 hover:text-[#c83e2b] border border-slate-200 rounded-xl px-3 py-2 text-left transition cursor-pointer">🌋 Μήλος</button>
+          <button type="button" onclick="flyToVolcano('santorini')" class="text-xs font-bold bg-slate-100 hover:bg-red-50 hover:text-[#c83e2b] border border-slate-200 rounded-xl px-3 py-2 text-left transition cursor-pointer">🌋 Σαντορίνη</button>
+          <button type="button" onclick="flyToVolcano('nisyros')" class="text-xs font-bold bg-slate-100 hover:bg-red-50 hover:text-[#c83e2b] border border-slate-200 rounded-xl px-3 py-2 text-left transition cursor-pointer">🌋 Νίσυρος</button>
+        </div>
+      </div>
+
+      <hr class="border-slate-200" />
+
+      <!-- 12-Photo Replacement & Custom Link Manager -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-xs font-extrabold text-[#14324c]">📷 Διαχείριση 12 Φωτογραφιών &amp; Συνδέσμων</h3>
+          <span id="customPhotosCounter" class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 border border-amber-200 shrink-0">0/12 τοπικές</span>
+        </div>
+        <p class="text-[11px] text-slate-600 leading-snug">
+          Πατήστε σε οποιαδήποτε φωτογραφία για να την αντικαταστήσετε με τοπική εικόνα (ενσωματώνεται σε Base64) ή τροποποιήστε τον εξωτερικό σύνδεσμο.
+        </p>
+        <div id="allTwelvePhotosManager" class="space-y-3"></div>
+      </div>
+
+      <div id="teacherToast" class="hidden bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold px-3 py-2 rounded-xl" role="status"></div>
+    </div>
+
+    <!-- Drawer Footer: Standalone HTML Export -->
+    <div class="p-4 bg-[#faf8f5] border-t border-slate-200 space-y-2 shrink-0">
+      <button
+        type="button"
+        onclick="exportSelfContainedHTML()"
+        class="w-full bg-[#14324c] hover:bg-[#1e466b] active:scale-[0.99] text-white text-xs font-extrabold py-3 px-4 rounded-xl shadow-md flex items-center justify-center gap-2 transition cursor-pointer"
+      >
+        <span>💾</span>
+        <span>Εξαγωγή Αυτόνομου HTML</span>
+      </button>
+      <button
+        type="button"
+        onclick="resetAllCustomData()"
+        class="w-full text-[11px] font-semibold text-slate-500 hover:text-[#c83e2b] py-1 transition cursor-pointer"
+      >
+        Επαναφορά όλων στις επαληθευμένες προεπιλογές
+      </button>
+    </div>
+  </aside>
+
+  <!-- ======================================================================= -->
+  <!-- EDUCATIONAL VOLCANO MODAL (EXACT AGREED ORDER: A -> B -> C -> D)        -->
+  <!-- ======================================================================= -->
+  <div
+    id="volcanoModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modalTitle"
+    class="fixed inset-0 z-[2000] hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-2.5 sm:p-5"
+  >
+    <div class="bg-[#faf8f5] rounded-3xl shadow-2xl border border-slate-300 w-full max-w-4xl overflow-hidden animate-modal flex flex-col max-h-[94vh]">
+      <!-- (A) MODAL HEADER -->
+      <div class="bg-gradient-to-r from-[#14324c] via-[#1b4163] to-[#8c2d19] text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="w-10 h-10 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">🌋</span>
+          <div class="min-w-0">
+            <h2 id="modalTitle" class="text-base sm:text-xl font-extrabold truncate">Ηφαίστειο</h2>
+            <p id="modalSubtitle" class="text-xs text-amber-100/95 truncate mt-0.5">Ελληνικό Ηφαιστειακό Τόξο</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            id="readAloudBtn"
+            onclick="toggleReadAloud()"
+            aria-label="Εκφώνηση γεωλογικών πληροφοριών στα Ελληνικά"
+            class="bg-white/15 hover:bg-white/25 active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <span>🔊</span>
+            <span id="readAloudLabel">Ανάγνωση</span>
+          </button>
+          <button
+            type="button"
+            onclick="closeVolcanoModal()"
+            aria-label="Κλείσιμο παραθύρου"
+            class="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white text-2xl leading-none flex items-center justify-center transition cursor-pointer"
+          >&times;</button>
+        </div>
+      </div>
+
+      <!-- Modal Scrollable Content -->
+      <div class="p-4 sm:p-6 space-y-5 overflow-y-auto custom-scroll">
+
+        <!-- (B) 3-PHOTO INTERACTIVE GALLERY WITH OVERLAID ATTRIBUTION BAR -->
+        <div class="space-y-2.5">
+          <!-- 3 Clean Selector Tabs -->
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" id="modalTabBtn0" onclick="selectModalPhoto(0)" class="py-2 px-2 rounded-xl border text-[11px] sm:text-xs font-extrabold truncate cursor-pointer transition">1. Μακρινή όψη</button>
+            <button type="button" id="modalTabBtn1" onclick="selectModalPhoto(1)" class="py-2 px-2 rounded-xl border text-[11px] sm:text-xs font-extrabold truncate cursor-pointer transition">2. Κοντινή όψη</button>
+            <button type="button" id="modalTabBtn2" onclick="selectModalPhoto(2)" class="py-2 px-2 rounded-xl border text-[11px] sm:text-xs font-extrabold truncate cursor-pointer transition">3. Σημερινή δράση</button>
+          </div>
+
+          <!-- Main Photo Frame (16:9) -->
+          <div class="relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-300 shadow-md aspect-video">
+            <!-- Loading Spinner -->
+            <div id="modalImgSpinner" class="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-900/80 text-white gap-2">
+              <div class="w-8 h-8 border-4 border-white/30 border-t-amber-400 rounded-full animate-spin"></div>
+              <span class="text-xs font-semibold text-slate-200">Φόρτωση φωτογραφίας...</span>
+            </div>
+
+            <!-- Error Fallback Panel -->
+            <div id="modalImgErrorBox" class="hidden absolute inset-0 z-20 flex-col items-center justify-center bg-slate-900/95 text-white p-5 text-center gap-3">
+              <div class="text-2xl">📷</div>
+              <p class="text-xs sm:text-sm font-semibold text-slate-200 max-w-md">
+                Δεν ήταν δυνατή η φόρτωση της φωτογραφίας από το διαδίκτυο.
+              </p>
+              <div class="flex flex-wrap items-center justify-center gap-2">
+                <button type="button" onclick="retryActiveModalPhoto()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold cursor-pointer transition">
+                  ↻ Δοκιμή ξανά
+                </button>
+                <label class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold cursor-pointer transition">
+                  <span>📂 Ανεβάστε τοπική εικόνα</span>
+                  <input type="file" accept="image/*" class="hidden" onchange="handleQuickModalPhotoUpload(event)" />
+                </label>
+              </div>
+            </div>
+
+            <img
+              id="modalMainImg"
+              src=""
+              alt="Φωτογραφία ηφαιστείου"
+              referrerpolicy="no-referrer"
+              onclick="openLightbox()"
+              class="w-full h-full object-cover cursor-zoom-in transition duration-300"
+            />
+
+            <!-- Top-Left Badge -->
+            <div id="modalPhotoBadge" class="absolute top-3 left-3 z-10 bg-[#14324c]/85 text-white text-xs font-extrabold px-3 py-1 rounded-full backdrop-blur-sm border border-white/20">
+              1/3 • Μακρινή όψη
+            </div>
+
+            <!-- Top-Right Fullscreen Button -->
+            <button
+              type="button"
+              onclick="openLightbox()"
+              aria-label="Προβολή φωτογραφίας σε πλήρη οθόνη"
+              class="absolute top-3 right-3 z-10 bg-slate-900/80 hover:bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-full backdrop-blur-sm border border-white/20 flex items-center gap-1.5 cursor-pointer transition"
+            >
+              <span>🔍</span>
+              <span>Πλήρης Οθόνη</span>
+            </button>
+
+            <!-- Prev / Next Arrows -->
+            <button
+              type="button"
+              onclick="stepModalPhoto(-1)"
+              aria-label="Προηγούμενη φωτογραφία"
+              class="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-slate-950/65 hover:bg-slate-950/90 text-white text-xl font-bold flex items-center justify-center cursor-pointer transition"
+            >‹</button>
+            <button
+              type="button"
+              onclick="stepModalPhoto(1)"
+              aria-label="Επόμενη φωτογραφία"
+              class="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-slate-950/65 hover:bg-slate-950/90 text-white text-xl font-bold flex items-center justify-center cursor-pointer transition"
+            >›</button>
+
+            <!-- DIRECTLY OVERLAID ATTRIBUTION BAR ON PHOTO -->
+            <div
+              id="modalPhotoAttributionOverlay"
+              onclick="event.stopPropagation()"
+              class="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-slate-950/92 via-slate-950/75 to-transparent pt-6 pb-2.5 px-3.5 text-[10.5px] sm:text-xs text-white/95"
+            ></div>
+          </div>
+
+          <!-- Caption -->
+          <div class="bg-white border border-slate-200 rounded-2xl px-4 py-2.5">
+            <p id="modalMainCaption" class="text-xs sm:text-sm text-slate-800 font-semibold leading-snug scalable-modal-text"></p>
+          </div>
+
+          <!-- 3 Clickable Thumbnail Previews -->
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" id="modalThumbBtn0" onclick="selectModalPhoto(0)" class="relative rounded-xl overflow-hidden border-2 h-16 sm:h-20 bg-slate-900 text-left cursor-pointer transition">
+              <img id="modalThumbImg0" src="" alt="1. Μακρινή όψη" referrerpolicy="no-referrer" class="w-full h-full object-cover" />
+              <div class="absolute inset-x-0 bottom-0 bg-slate-950/80 px-2 py-1 text-[10px] sm:text-[11px] font-bold text-white truncate">1. Μακρινή όψη</div>
+            </button>
+            <button type="button" id="modalThumbBtn1" onclick="selectModalPhoto(1)" class="relative rounded-xl overflow-hidden border-2 h-16 sm:h-20 bg-slate-900 text-left cursor-pointer transition">
+              <img id="modalThumbImg1" src="" alt="2. Κοντινή όψη" referrerpolicy="no-referrer" class="w-full h-full object-cover" />
+              <div class="absolute inset-x-0 bottom-0 bg-slate-950/80 px-2 py-1 text-[10px] sm:text-[11px] font-bold text-white truncate">2. Κοντινή όψη</div>
+            </button>
+            <button type="button" id="modalThumbBtn2" onclick="selectModalPhoto(2)" class="relative rounded-xl overflow-hidden border-2 h-16 sm:h-20 bg-slate-900 text-left cursor-pointer transition">
+              <img id="modalThumbImg2" src="" alt="3. Σημερινή δράση" referrerpolicy="no-referrer" class="w-full h-full object-cover" />
+              <div class="absolute inset-x-0 bottom-0 bg-slate-950/80 px-2 py-1 text-[10px] sm:text-[11px] font-bold text-white truncate">3. Σημερινή δράση</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- (C) SCIENTIFIC SOURCES & OFFICIAL EAGME LINK (IMMEDIATELY BEFORE GEOLOGICAL TEXT) -->
+        <div class="bg-emerald-50/90 border border-emerald-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <div class="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-emerald-950">
+            <span>📚</span>
+            <span>Επιστημονικές Πηγές &amp; Επίσημος Σύνδεσμος</span>
+          </div>
+          <p class="text-xs text-slate-700 leading-relaxed scalable-modal-text">
+            <b>Τμήμα Γεωλογίας και Γεωπεριβάλλοντος ΕΚΠΑ</b> • <b>Ελληνική Αρχή Γεωλογικών και Μεταλλευτικών Ερευνών (ΕΑΓΜΕ)</b> • <b>Γεωγραφία Β' Γυμνασίου (Ενότητα 2.9)</b>.
+          </p>
+          <div class="pt-0.5">
+            <a
+              id="modalRefLinkAnchor"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-sm transition"
+            >
+              <span>🔗</span>
+              <span id="modalRefLinkLabel">Επίσημη σελίδα ΕΑΓΜΕ ↗</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- (D) VERIFIED GEOLOGICAL INFORMATION (AFTER THE SOURCES SECTION) -->
+        <div class="bg-[#14324c]/5 border border-[#14324c]/20 rounded-2xl px-4 py-3 text-xs text-slate-700 leading-relaxed scalable-modal-text">
+          <span class="font-extrabold text-[#14324c]">Ελληνικό Ηφαιστειακό Τόξο Νοτίου Αιγαίου:</span>
+          Σχηματίστηκε από την καταβύθιση της Αφρικανικής λιθοσφαιρικής πλάκας κάτω από την πλάκα του Αιγαίου (Ευρασιατική). Ως ενεργά χαρακτηρίζονται τα ηφαίστεια με δράση τα τελευταία 10.000 χρόνια.
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm">
+            <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">Θέση στο Τόξο</div>
+            <div id="geoArcPosition" class="text-xs sm:text-sm font-bold text-[#14324c] mt-1 scalable-modal-text">—</div>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm">
+            <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">Τύπος Ηφαιστείου</div>
+            <div id="geoType" class="text-xs sm:text-sm font-bold text-[#14324c] mt-1 scalable-modal-text">—</div>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm">
+            <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">Ηλικία Έναρξης Δράσης</div>
+            <div id="geoAge" class="text-xs sm:text-sm font-bold text-[#14324c] mt-1 scalable-modal-text">—</div>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm">
+            <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500">Υψόμετρο</div>
+            <div id="geoElevation" class="text-xs sm:text-sm font-bold text-[#14324c] mt-1 scalable-modal-text">—</div>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-1">
+            <div id="geoLastEruptionHeading" class="text-[11px] font-extrabold uppercase tracking-wider text-[#c83e2b]">Τελευταία Έκρηξη &amp; Ιστορική Δράση</div>
+            <p id="geoLastEruption" class="text-xs sm:text-sm text-slate-800 leading-relaxed scalable-modal-text"></p>
+          </div>
+
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-1">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#14324c]">Κύρια Πετρώματα &amp; Ορυκτός Πλούτος</div>
+            <p id="geoRocks" class="text-xs sm:text-sm text-slate-800 leading-relaxed scalable-modal-text"></p>
+          </div>
+
+          <div class="bg-amber-50/90 border border-amber-200 rounded-2xl p-4 shadow-sm space-y-1">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-950">Σημερινή Κατάσταση</div>
+            <p id="geoCurrentStatus" class="text-xs sm:text-sm text-slate-900 leading-relaxed scalable-modal-text"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="bg-white px-5 py-3 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <button
+          type="button"
+          onclick="closeVolcanoModal(); toggleTeacherDrawer(true);"
+          class="text-xs font-bold text-slate-600 hover:text-[#14324c] px-3 py-2 rounded-xl hover:bg-slate-100 transition cursor-pointer"
+        >⚙ Διαχείριση Φωτογραφιών</button>
+        <button
+          type="button"
+          onclick="closeVolcanoModal()"
+          class="px-5 py-2.5 rounded-xl bg-[#14324c] hover:bg-[#1e466b] text-white text-xs sm:text-sm font-extrabold cursor-pointer transition"
+        >Κλείσιμο</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- FULLSCREEN PHOTO LIGHTBOX (FOR INTERACTIVE WHITEBOARDS)                 -->
+  <!-- ======================================================================= -->
+  <div
+    id="photoLightbox"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Προβολή φωτογραφίας σε πλήρη οθόνη"
+    onclick="closeLightbox()"
+    class="fixed inset-0 z-[2500] hidden items-center justify-center bg-slate-950/95 backdrop-blur-md p-4 cursor-zoom-out"
+  >
+    <button
+      type="button"
+      onclick="closeLightbox()"
+      aria-label="Κλείσιμο πλήρους οθόνης"
+      class="fixed top-4 right-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white text-2xl flex items-center justify-center cursor-pointer"
+    >&times;</button>
+
+    <button
+      type="button"
+      onclick="event.stopPropagation(); stepModalPhoto(-1); syncLightboxContent();"
+      aria-label="Προηγούμενη φωτογραφία"
+      class="fixed left-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white/15 hover:bg-white/25 text-white text-2xl font-bold flex items-center justify-center cursor-pointer"
+    >‹</button>
+
+    <button
+      type="button"
+      onclick="event.stopPropagation(); stepModalPhoto(1); syncLightboxContent();"
+      aria-label="Επόμενη φωτογραφία"
+      class="fixed right-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white/15 hover:bg-white/25 text-white text-2xl font-bold flex items-center justify-center cursor-pointer"
+    >›</button>
+
+    <div class="max-w-6xl w-full flex flex-col items-center gap-3" onclick="event.stopPropagation()">
+      <div class="relative inline-block max-w-full rounded-2xl overflow-hidden shadow-2xl">
+        <img id="lightboxImg" src="" alt="Πλήρης προβολή ηφαιστείου" referrerpolicy="no-referrer" class="max-h-[80vh] max-w-full object-contain block" />
+        <div
+          id="lightboxAttributionOverlay"
+          class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/92 via-slate-950/75 to-transparent pt-6 pb-2.5 px-4 text-xs text-white/95"
+        ></div>
+      </div>
+      <p id="lightboxCaption" class="text-sm text-slate-200 text-center font-semibold max-w-3xl"></p>
+    </div>
+  </div>
+
+  <!-- Embedded State for 100% Standalone HTML Export -->
+  <script id="embedded-educator-state" type="application/json">null</script>
+
+  <script>
+    // =========================================================================
+    // 1. VERIFIED VOLCANO DATASET (NKUA / EAGME + 12 VERIFIED CC PHOTOS)
+    // =========================================================================
+    const STORAGE_KEY = 'geomorph_greece_volcanoes_v6';
+
+    const DEFAULT_STATE = {
+      discoveryZoom: 10.0,
+      volcanoes: {
+        methana: {
+          id: 'methana',
+          label: 'Ηφαίστειο Μεθάνων',
+          shortName: 'Μέθανα',
+          title: 'Ηφαίστειο Μεθάνων (Καμένη Χώρα)',
+          subtitle: 'Δυτικό άκρο του Ηφαιστειακού Τόξου • Σαρωνικός Κόλπος',
+          lng: 23.359,
+          lat: 37.615,
+          discovered: false,
+          refUrl: 'https://geotreasures.eagme.gr/methana',
+          geoArcPosition: 'Δυτικό άκρο του Ελληνικού Ηφαιστειακού Τόξου (Σαρωνικός Κόλπος, ΒΑ Πελοπόννησος).',
+          geoType: 'Σύμπλεγμα ηφαιστειακών δόμων λάβας (~30–32 δόμοι δακίτη και ανδεσίτη).',
+          geoAge: 'Περίπου 900.000 χρόνια πριν (Τεταρτογενής περίοδος).',
+          geoElevation: '740 μ. μέγιστο χερσονήσου (Χελώνα) • 417 μ. νεότερος δόμος Καμένης Χώρας.',
+          geoLastEruption: '3ος αιώνας π.Χ. (~277–240 π.Χ.) στην Καμένη Χώρα (καταγράφηκε από Στράβωνα, Παυσανία, Οβίδιο). Δημιούργησε δόμο και ροή λάβας ως τη θάλασσα.',
+          geoRocks: 'Ανδεσίτης, δακίτης και ηφαιστειακά λατυποπαγή.',
+          geoCurrentStatus: 'Ενεργό ηφαίστειο εν υπνώσει. Δεν εκπέμπει ατμίδες από τον κρατήρα, αλλά διαθέτει ενεργές θερμές θειούχες και αλατούχες ιαματικές πηγές (27–35 °C) με εκλύσεις CO₂ και υδροθείου.',
+          photos: [
+            {
+              tabLabel: '1. Μακρινή όψη',
+              wikiFile: 'View_on_Methana_from_Palaia_Epidavros.JPG',
+              author: 'Schuppi',
+              license: 'CC BY-SA 4.0',
+              licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+              commonsUrl: 'https://commons.wikimedia.org/wiki/File:View_on_Methana_from_Palaia_Epidavros.JPG',
+              caption: '1. Μακρινή όψη: Ηφαιστειακή χερσόνησος Μεθάνων (άποψη από Παλαιά Επίδαυρο)',
+              custom: ''
+            },
+            {
+              tabLabel: '2. Κοντινή όψη',
+              wikiFile: 'Lavafeld_Methana.jpg',
+              author: 'Andreas Trepte',
+              license: 'CC BY-SA 2.5',
+              licenseUrl: 'https://creativecommons.org/licenses/by-sa/2.5/',
+              commonsUrl: 'https://commons.wikimedia.org/wiki/File:Lavafeld_Methana.jpg',
+              caption: '2. Κοντινή όψη: Πεδίο λάβας στην Καμένη Χώρα Μεθάνων',
+              custom: ''
+            },
+            {
+              tabLabel: '3. Σημερινή δράση',
+              wikiFile: 'Sulfurous_bath_inside_sea.JPG',
+              author: 'Agustin Bartolome',
+              license: 'CC BY-SA 3.0',
+              licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+              commonsUrl: 'https://commons.wikimedia.org/wiki/File:Sulfurous_bath_inside_sea.JPG',
+              caption: '3. Σημερινή δράση: Θερμές θειούχες πηγές που εκβάλλουν στη θάλασσα στα Μέθανα',
+              custom: ''
+            }
+          ]
+        },
+        milos: {
+          id: 'milos',
+          label: 'Ηφαίστειο Μήλου',
+          shortName: 'Μήλος',
+          title: 'Ηφαίστειο Μήλου (Φυριπλάκα – Αγία Κυριακή)',
+          subtitle: 'Δυτικό–κεντρικό τμήμα του Ηφαιστειακού Τόξου • Δυτικές Κυκλάδες',
+          lng: 24.442,
+          lat: 36.682,
+          discovered: false,
+          refUrl: 'https://geotreasures.eagme.gr/milos',
+          geoArcPosition: 'Δυτικό–κεντρικό τμήμα του Ελληνικού Ηφαιστειακού Τόξου (Δυτικές Κυκλάδες, ομάδα Μήλου–Κιμώλου–Πολυαίγου–Αντιμήλου).',
+          geoType: 'Πολυσύνθετο ηφαιστειακό κέντρο (υποθαλάσσια και χερσαία φάση) με διατηρημένους κώνους και κρατήρες (Φυριπλάκα, Τράχηλας) και εκτεταμένα πυροκλαστικά υλικά.',
+          geoAge: 'Περίπου 3–3,5 εκατομμύρια χρόνια πριν (Πλειόκαινο).',
+          geoElevation: '748 μ. μέγιστο νησιού (Προφήτης Ηλίας) • ~220 μ. κρατήρας Φυριπλάκας.',
+          geoLastEruption: 'Τελευταία μαγματική έκρηξη πριν ~90.000 χρόνια (Φυριπλάκα / Τράχηλας). Πιο πρόσφατες εκρήξεις: φρεατικές / υδροθερμικές εκρήξεις στους ιστορικούς χρόνους (1ος–3ος αι. μ.Χ., Αγία Κυριακή), γι\' αυτό κατατάσσεται στα ενεργά ηφαίστεια.',
+          geoRocks: 'Ρυόλιθος, δακίτης, ανδεσίτης, λευκοί ηφαιστειακοί τόφφοι και κίσσηρη (Σαρακήνικο), προϊστορικός οψιανός, καθώς και περλίτης, μπεντονίτης, καολίνης, βαρύτης.',
+          geoCurrentStatus: 'Ενεργό ηφαίστειο εν υπνώσει με ισχυρό γεωθερμικό πεδίο, ενεργές ατμίδες (φουμαρόλες), αποθέσεις θείου, θερμοκρασίες εδάφους έως ~100 °C (Αγία Κυριακή, Παλιοχώρι, Αδάμαντας) και θερμές πηγές.',
+          photos: [
+            {
+              tabLabel: '1. Μακρινή όψη',
+              wikiFile: 'Volcano_Fyriplaka.jpg',
+              author: 'Dionysisa303',
+              license: 'CC BY-SA 4.0',
+              licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+              commonsUrl: 'https://commons.wikimedia.org/wiki/File:Volcano_Fyriplaka.jpg',
+              caption: '1. Μακρινή όψη: Ο ηφαιστειακός κρατήρας της Φυριπλάκας',
+              custom: ''
+            },
+            {
+              tabLabel: '2. Κοντινή όψη',
+              wikiFile: 'Sarakiniko_Beach_on_Milos_Island,_Greece.jpg',
+              author: 'dronepicr',
+              license: 'CC BY 2.0',
+              licenseUrl: 'https://creativecommons.org/licenses/by/2.0/',
+              commonsUrl: 'https://commons.wikimedia.org/wiki/File:Sarakiniko_Beach_on_Milos_Island,_Greece.jpg',
+              caption: '2. Κοντινή όψη: Λευκοί ηφαιστειακοί τόφφοι και κίσσηρη στο Σαρακήνικο',
+              custom: ''
+            },
+            {
+              tabLabel: '3. Σημερινή δράση',
+              wikiFile: 'Abandoned_sulfur_mines,_Milos,_sulfur_residues,_153065.jpg',
+              author: 'Wikimedia Commons',
+              license: 'CC BY-SA 4.0',
+              licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+              commonsUrl: 'https://commons.wikimedia.org/wiki/File:Abandoned_sulfur_mines,_Milos,_sulfur_residues,_153065.jpg',
+              caption: '3. Σημερινή / υδροθερμική δράση: Αποθέσεις θείου στα παλιά θειωρυχεία Μήλου',
+              custom: ''
+            }
+          ]
+        },
+        santorini: {
+          id: 'santorini',
+          label: 'Ηφαίστειο Σαντορίνης',
+          shortName: 'Σαντορίνη',
+          title: 'Ηφαίστειο Σαντορίνης (Νέα Καμένη – Καλντέρα)',
+          subtitle: 'Κεντρικό τμήμα του Ηφαιστειακού Τόξου • Κυκλάδες',
+          lng: 25.396,
+          lat: 36.404,
+          discovered: false,
+          refUrl: 'https://geotreasures.eagme.gr/santorini',
+          geoArcPosition: 'Κεντρικό τμήμα του Ελληνικού Ηφαιστειακού Τόξου (Κυκλάδες).',
+          geoType: 'Πολυσύνθετο ηφαιστειακό οικοδόμημα με πλημμυρισμένη καλντέρα και ενεργούς μετακαλδερικούς δόμους λάβας στο κέντρο της (Παλαιά & Νέα Καμένη).',
+          geoAge: 'Περίπου 650.000–700.000 χρόνια πριν.',
+          geoElevation: '127 μ. η Νέα Καμένη (ενεργό ηφαιστειακό κέντρο). Ο Προφήτης Ηλίας Θήρας (567 μ.) ανήκει στο παλαιότερο μη ηφαιστειακό ασβεστολιθικό υπόβαθρο.',
+          geoLastEruption: 'Μινωική έκρηξη (~1613/1610 π.Χ.) • Υποθαλάσσιο ηφαίστειο Κολούμπο (1650 μ.Χ., ~7 χλμ. ΒΑ) • Τελευταία έκρηξη: Ιανουάριος–Φεβρουάριος 1950 στη Νέα Καμένη (δόμος Λιάτσικα).',
+          geoRocks: 'Δακίτης, ανδεσίτης, βασαλτικός ανδεσίτης, ρυοδακίτης, κίσσηρη (ελαφρόπετρα) και θηραϊκή γη (ηφαιστειακή τέφρα).',
+          geoCurrentStatus: 'Ενεργό ηφαίστειο εν υπνώσει υπό συνεχή επιστημονική παρακολούθηση (ΙΜΠΗΣ, ΕΚΠΑ, ΕΑΓΜΕ). Διαθέτει ενεργές ατμίδες και θείο στη Νέα Καμένη, θερμές σιδηρούχες πηγές στην Παλαιά Καμένη και ενεργό υποθαλάσσιο υδροθερμικό πεδίο στο Κολούμπο.',
+          photos: [
+            {
+              tabLabel: '1. Μακρινή όψη',
+              wikiFile: 'Santorini_caldera_panorama_from_Skaros.jpg',
+              author: 'Yanko Malinov',
+              license: 'CC BY-SA 4.0',
+              licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+              commonsUrl: 'https://commons.wikimedia.org/wiki/File:Santorini_caldera_panorama_from_Skaros.jpg',
+              caption: '1. Μακρινή όψη: Πανόραμα της Καλντέρας με τη Νέα και την Παλαιά Καμένη',
+              custom: ''
+            },
+            {
+              tabLabel: '2. Κοντινή όψη',
+              wikiFile: 'Nea_Kameni_volcanic_island_-_Santorini_-_Greece_-_09.jpg',
+              author: 'Norbert Nagel',
+              license: 'CC BY-SA 3.0',
+              licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+              commonsUrl: 'https://commons.wikimedia.org/wiki/File:Nea_Kameni_volcanic_island_-_Santorini_-_Greece_-_09.jpg',
+              caption: '2. Κοντινή όψη: Ηφαιστειακός κρατήρας στη Νέα Καμένη',
+              custom: ''
+            },
+            {
+              tabLabel: '3. Σημερινή δράση',
+              wikiFile: 'Sulfur_at_Fumarole_on_Nea_Kameni_-_Santorini_Greece.jpg',
+              author: 'Luke Jones',
+              license: 'CC BY 2.0',
+              licenseUrl: 'https://creativecommons.org/licenses/by/2.0/',
+              commonsUrl: 'https://commons.wikimedia.org/wiki/File:Sulfur_at_Fumarole_on_Nea_Kameni_-_Santorini_Greece.jpg',
+              caption: '3. Σημερινή δράση: Αποθέσεις θείου σε ενεργή ατμίδα (φουμαρόλα) στη Νέα Καμένη',
+              custom: ''
+            }
+          ]
+        },
+        nisyros: {
+          id: 'nisyros',
+          label: 'Ηφαίστειο Νισύρου',
+          shortName: 'Νίσυρος',
+          title: 'Ηφαίστειο Νισύρου (Κρατήρας Στέφανος – Λακκί)',
+          subtitle: 'Ανατολικό άκρο του Ηφαιστειακού Τόξου • Δωδεκάνησα',
+          lng: 27.167,
+          lat: 36.578,
+          discovered: false,
+          refUrl: 'https://geotreasures.eagme.gr/nisyros',
+          geoArcPosition: 'Ανατολικό άκρο του Ελληνικού Ηφαιστειακού Τόξου (Δωδεκάνησα, σύμπλεγμα Κω–Γυαλίου–Νισύρου).',
+          geoType: 'Στρωματοηφαίστειο με κεντρική χερσαία καλντέρα (πεδιάδα Λακκί, διαμέτρου ~4 χλμ.) και 5 κύριους υδροθερμικούς κρατήρες (Στέφανος, Μεγάλος & Μικρός Πολυβώτης, Αλέξανδρος, Λογοθέτης).',
+          geoAge: 'Περίπου 160.000 χρόνια πριν.',
+          geoElevation: '698 μ. (Προφήτης Ηλίας, μετακαλδερικός δόμος) • Κρατήρας Στέφανος: διάμετρος ~260–300 μ., βάθος ~27–30 μ.',
+          geoLastEruption: '1887–1888 (υδροθερμική / φρεατική έκρηξη που δημιούργησε τον κρατήρα Μικρός Πολυβώτης, μετά τις εκρήξεις 1871–1873). Δεν έχει συμβεί μαγματική έκρηξη στους ιστορικούς χρόνους.',
+          geoRocks: 'Ανδεσίτης, δακίτης, ρυοδακίτης, βασαλτικός ανδεσίτης, κίσσηρη και υδροθερμικά εξαλλοιωμένα πετρώματα πλούσια σε θείο.',
+          geoCurrentStatus: 'Ενεργό ηφαίστειο σε έντονη υδροθερμική / ατμιδική φάση. Συνεχής έκλυση θερμών υδρατμών και αερίων (~100 °C, υδρόθειο & CO₂) στον κρατήρα Στέφανος, αποθέσεις θείου και θερμές ιαματικές πηγές.',
+          photos: [
+            {
+              tabLabel: '1. Μακρινή όψη',
+              wikiFile: 'Nisyros_-_Stefanos-Krater.jpg',
+              author: 'ch_ivk',
+              license: 'CC BY 3.0',
+              licenseUrl: 'https://creativecommons.org/licenses/by/3.0/',
+              commonsUrl: 'https://commons.wikimedia.org/wiki/File:Nisyros_-_Stefanos-Krater.jpg',
+              caption: '1. Μακρινή όψη: Πανόραμα του κρατήρα Στέφανος μέσα στην καλντέρα Λακκί',
+              custom: ''
+            },
+            {
+              tabLabel: '2. Κοντινή όψη',
+              wikiFile: 'View_of_Alexander_and_Little_Polyvotis_craters_from_Stefanos_crater._Nisyros,_Greece.jpg',
+              author: 'Ввласенко',
+              license: 'CC BY-SA 3.0',
+              licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+              commonsUrl: 'https://commons.wikimedia.org/wiki/File:View_of_Alexander_and_Little_Polyvotis_craters_from_Stefanos_crater._Nisyros,_Greece.jpg',
+              caption: '2. Κοντινή όψη: Οι υδροθερμικοί κρατήρες Αλέξανδρος και Μικρός Πολυβώτης',
+              custom: ''
+            },
+            {
+              tabLabel: '3. Σημερινή δράση',
+              wikiFile: 'Fumarole_Nisyros.JPG',
+              author: 'Dreizung',
+              license: 'CC BY 3.0',
+              licenseUrl: 'https://creativecommons.org/licenses/by/3.0/',
+              commonsUrl: 'https://commons.wikimedia.org/wiki/File:Fumarole_Nisyros.JPG',
+              caption: '3. Σημερινή δράση: Ενεργή ατμίδα (φουμαρόλα) με κίτρινο θείο στον κρατήρα Στέφανος',
+              custom: ''
+            }
+          ]
+        }
+      }
+    };
+
+    // =========================================================================
+    // 2. STATE RESTORATION (EMBEDDED EXPORT -> LOCALSTORAGE -> DEFAULTS)
+    // =========================================================================
+    let appState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+
+    function mergeSavedState(saved) {
+      if (!saved || typeof saved !== 'object') return;
+      if (typeof saved.discoveryZoom === 'number') {
+        appState.discoveryZoom = Math.min(12, Math.max(9, saved.discoveryZoom));
+      }
+      if (saved.volcanoes) {
+        Object.keys(appState.volcanoes).forEach((vId) => {
+          const sv = saved.volcanoes[vId];
+          if (!sv) return;
+          if (typeof sv.refUrl === 'string' && sv.refUrl.trim()) {
+            appState.volcanoes[vId].refUrl = sv.refUrl.trim();
+          }
+          if (Array.isArray(sv.photos)) {
+            sv.photos.forEach((sp, idx) => {
+              if (appState.volcanoes[vId].photos[idx] && sp && typeof sp.custom === 'string') {
+                appState.volcanoes[vId].photos[idx].custom = sp.custom;
+              }
+            });
+          }
+        });
+      }
+    }
+
+    try {
+      const embEl = document.getElementById('embedded-educator-state');
+      if (embEl && embEl.textContent.trim() && embEl.textContent.trim() !== 'null') {
+        mergeSavedState(JSON.parse(embEl.textContent));
+      }
+    } catch (e) {}
+
+    try {
+      const ls = localStorage.getItem(STORAGE_KEY);
+      if (ls) mergeSavedState(JSON.parse(ls));
+    } catch (e) {}
+
+    let volcanoes = appState.volcanoes;
+
+    function persistState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          discoveryZoom: appState.discoveryZoom,
+          volcanoes: Object.fromEntries(
+            Object.entries(volcanoes).map(([k, v]) => [
+              k,
+              {
+                refUrl: v.refUrl || '',
+                photos: v.photos.map((p) => ({ custom: p.custom || '' }))
+              }
+            ])
+          )
+        }));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 3. GIS THEMATIC OVERLAY DATA
+    // =========================================================================
+    const PHYSICAL_LABELS = [
+      // Seas
+      { name: 'ΑΙΓΑΙΟ ΠΕΛΑΓΟΣ', kind: 'sea', lng: 25.30, lat: 38.45 },
+      { name: 'ΙΟΝΙΟ ΠΕΛΑΓΟΣ', kind: 'sea', lng: 19.75, lat: 38.20 },
+      { name: 'ΚΡΗΤΙΚΟ ΠΕΛΑΓΟΣ', kind: 'sea', lng: 24.95, lat: 35.82 },
+      { name: 'ΜΥΡΤΩΟ ΠΕΛΑΓΟΣ', kind: 'sea', lng: 23.65, lat: 36.85 },
+      { name: 'ΘΡΑΚΙΚΟ ΠΕΛΑΓΟΣ', kind: 'sea', lng: 25.10, lat: 40.55 },
+      { name: 'ΣΑΡΩΝΙΚΟΣ ΚΟΛΠΟΣ', kind: 'sea', lng: 23.52, lat: 37.75 },
+      // Mountain Ranges
+      { name: 'ΠΙΝΔΟΣ', kind: 'mountain', lng: 21.25, lat: 39.72 },
+      { name: 'ΟΛΥΜΠΟΣ', kind: 'mountain', lng: 22.35, lat: 40.08 },
+      { name: 'ΤΑΫΓΕΤΟΣ', kind: 'mountain', lng: 22.35, lat: 36.95 },
+      { name: 'ΡΟΔΟΠΗ', kind: 'mountain', lng: 24.55, lat: 41.45 },
+      { name: 'ΠΑΡΝΑΣΣΟΣ', kind: 'mountain', lng: 22.62, lat: 38.53 },
+      { name: 'ΛΕΥΚΑ ΟΡΗ', kind: 'mountain', lng: 24.03, lat: 35.30 },
+      { name: 'ΨΗΛΟΡΕΙΤΗΣ', kind: 'mountain', lng: 24.77, lat: 35.22 }
+    ];
+
+    const PLACE_LABELS = [
+      { name: 'Αθήνα', kind: 'city', lng: 23.7275, lat: 37.9838 },
+      { name: 'Θεσσαλονίκη', kind: 'city', lng: 22.9444, lat: 40.6401 },
+      { name: 'Πάτρα', kind: 'city', lng: 21.7346, lat: 38.2466 },
+      { name: 'Ηράκλειο', kind: 'city', lng: 25.1442, lat: 35.3387 },
+      { name: 'Λάρισα', kind: 'city', lng: 22.4191, lat: 39.6390 },
+      { name: 'Ιωάννινα', kind: 'city', lng: 20.8537, lat: 39.6650 },
+      { name: 'Ρόδος', kind: 'island', lng: 28.00, lat: 36.20 },
+      { name: 'Κέρκυρα', kind: 'island', lng: 19.86, lat: 39.62 },
+      // General place names (without hinting they are volcanoes)
+      { name: 'Μέθανα', kind: 'island', lng: 23.39, lat: 37.58 },
+      { name: 'Μήλος', kind: 'island', lng: 24.42, lat: 36.74 },
+      { name: 'Σαντορίνη (Θήρα)', kind: 'island', lng: 25.46, lat: 36.42 },
+      { name: 'Νίσυρος', kind: 'island', lng: 27.17, lat: 36.60 }
+    ];
+
+    const VOLCANIC_ARC_GEOJSON = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: { name: 'Ελληνικό Ηφαιστειακό Τόξο' },
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [23.359, 37.615],
+              [23.85, 37.12],
+              [24.442, 36.682],
+              [24.92, 36.48],
+              [25.396, 36.404],
+              [26.25, 36.43],
+              [27.167, 36.578]
+            ]
+          }
+        }
+      ]
+    };
+
+    // =========================================================================
+    // 4. MAPLIBRE GL JS INITIALIZATION, 4 FREE BASEMAPS & AWS TERRAIN RELIEF
+    // =========================================================================
+    let mlMap = null;
+    let currentBasemap = 'liberty';
+    let is3DTerrainEnabled = false;
+    let currentFontScale = 1;
+    let isHighContrastMode = false;
+
+    const layerVisibility = {
+      physical: true,
+      places: true,
+      arc: false
+    };
+
+    const physicalMarkers = [];
+    const placeMarkers = [];
+    const volcanoMarkers = {};
+
+    const BASEMAP_ATTRIBUTIONS = {
+      liberty: '© OpenFreeMap • © OpenStreetMap • AWS Terrain Tiles',
+      positron: '© OpenFreeMap (Positron) • © OpenStreetMap',
+      opentopomap: '© OpenTopoMap (CC-BY-SA) • © OpenStreetMap',
+      ocean: 'Esri World Ocean Base & Reference • GEBCO / NOAA'
+    };
+
+    function showGlobalToast(msg, durationMs = 3400) {
+      const el = document.getElementById('globalToast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._globalToastTimer);
+      window._globalToastTimer = setTimeout(() => {
+        el.classList.add('hidden');
+      }, durationMs);
+    }
+
+    function hideLoadingBadge() {
+      const el = document.getElementById('mapLoadingBadge');
+      if (el) el.classList.add('hidden');
+    }
+
+    function getBasemapStyle(key) {
+      if (key === 'liberty') return 'https://tiles.openfreemap.org/styles/liberty';
+      if (key === 'positron') return 'https://tiles.openfreemap.org/styles/positron';
+      if (key === 'opentopomap') {
+        return {
+          version: 8,
+          sources: {
+            opentopomap: {
+              type: 'raster',
+              tiles: ['https://tile.opentopomap.org/{z}/{x}/{y}.png'],
+              tileSize: 256,
+              maxzoom: 17
+            }
+          },
+          layers: [{ id: 'opentopomap-layer', type: 'raster', source: 'opentopomap' }]
+        };
+      }
+      if (key === 'ocean') {
+        return {
+          version: 8,
+          sources: {
+            oceanBase: {
+              type: 'raster',
+              tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}'],
+              tileSize: 256,
+              maxzoom: 13
+            },
+            oceanRef: {
+              type: 'raster',
+              tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}'],
+              tileSize: 256,
+              maxzoom: 13
+            }
+          },
+          layers: [
+            { id: 'ocean-base-layer', type: 'raster', source: 'oceanBase' },
+            { id: 'ocean-ref-layer', type: 'raster', source: 'oceanRef' }
+          ]
+        };
+      }
+      return 'https://tiles.openfreemap.org/styles/liberty';
+    }
+
+    function applyTerrainAndArcLayers() {
+      if (!mlMap) return;
+
+      // 1) AWS Terrain Tiles (Terrarium) for subtle hillshade & optional 3D terrain
+      try {
+        if (!mlMap.getSource('aws-terrain-dem')) {
+          mlMap.addSource('aws-terrain-dem', {
+            type: 'raster-dem',
+            tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+            tileSize: 256,
+            encoding: 'terrarium',
+            maxzoom: 15
+          });
+        }
+
+        // Add subtle hillshade on vector Liberty basemap
+        if (currentBasemap === 'liberty' && !mlMap.getLayer('aws-hillshade')) {
+          const layers = mlMap.getStyle().layers || [];
+          const firstSymbol = layers.find((l) => l.type === 'symbol');
+          mlMap.addLayer(
+            {
+              id: 'aws-hillshade',
+              type: 'hillshade',
+              source: 'aws-terrain-dem',
+              paint: {
+                'hillshade-exaggeration': 0.35,
+                'hillshade-shadow-color': '#334155',
+                'hillshade-highlight-color': '#ffffff',
+                'hillshade-accent-color': '#475569'
+              }
+            },
+            firstSymbol ? firstSymbol.id : undefined
+          );
+        }
+
+        if (is3DTerrainEnabled) {
+          mlMap.setTerrain({ source: 'aws-terrain-dem', exaggeration: 1.45 });
+        } else {
+          mlMap.setTerrain(null);
+        }
+      } catch (e) {
+        console.warn('Terrain setup notice:', e);
+      }
+
+      // 2) Hellenic Volcanic Arc GeoJSON Layer (OFF by default)
+      try {
+        if (!mlMap.getSource('volcanic-arc-src')) {
+          mlMap.addSource('volcanic-arc-src', {
+            type: 'geojson',
+            data: VOLCANIC_ARC_GEOJSON
+          });
+        }
+        if (!mlMap.getLayer('volcanic-arc-line')) {
+          mlMap.addLayer({
+            id: 'volcanic-arc-line',
+            type: 'line',
+            source: 'volcanic-arc-src',
+            layout: {
+              visibility: layerVisibility.arc ? 'visible' : 'none',
+              'line-join': 'round',
+              'line-cap': 'round'
+            },
+            paint: {
+              'line-color': '#dc2626',
+              'line-width': 3.5,
+              'line-dasharray': [2.5, 2]
+            }
+          });
+        }
+      } catch (e) {
+        console.warn('Volcanic arc layer notice:', e);
+      }
+    }
+
+    function initMap() {
+      mlMap = new maplibregl.Map({
+        container: 'map',
+        style: getBasemapStyle('liberty'),
+        center: [24.2, 38.2],
+        zoom: 6.1,
+        minZoom: 5,
+        maxZoom: 16,
+        attributionControl: false
+      });
+
+      mlMap.on('style.load', () => {
+        hideLoadingBadge();
+        applyTerrainAndArcLayers();
+        syncAllOverlaysAndVolcanoes();
+      });
+
+      mlMap.on('load', () => {
+        hideLoadingBadge();
+        initAllMarkers();
+      });
+
+      mlMap.on('zoom', () => {
+        syncAllOverlaysAndVolcanoes();
+      });
+
+      mlMap.on('error', (e) => {
+        console.warn('MapLibre non-fatal notice:', e && e.error ? e.error.message : e);
+      });
+
+      setTimeout(hideLoadingBadge, 3500);
+    }
+
+    function switchBasemap(key) {
+      if (!mlMap || currentBasemap === key) return;
+      currentBasemap = key;
+      updateBasemapButtonsUI();
+      document.getElementById('mapAttributionBar').textContent = BASEMAP_ATTRIBUTIONS[key] || BASEMAP_ATTRIBUTIONS.liberty;
+      mlMap.setStyle(getBasemapStyle(key));
+    }
+
+    function updateBasemapButtonsUI() {
+      document.querySelectorAll('.basemap-btn').forEach((btn) => {
+        const active = btn.dataset.basemap === currentBasemap;
+        btn.className = active
+          ? 'basemap-btn w-full text-left px-3 py-2.5 rounded-2xl border border-[#14324c] bg-[#14324c] text-white text-xs font-bold transition cursor-pointer flex items-center justify-between shadow-sm'
+          : 'basemap-btn w-full text-left px-3 py-2.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold transition cursor-pointer flex items-center justify-between';
+      });
+    }
+
+    function toggle3DTerrain() {
+      if (!mlMap) return;
+      is3DTerrainEnabled = !is3DTerrainEnabled;
+
+      const badge = document.getElementById('terrain3dBadge');
+      const panelBtn = document.getElementById('terrain3dPanelBtn');
+      const navBtn = document.getElementById('nav3dBtn');
+
+      panelBtn.setAttribute('aria-pressed', String(is3DTerrainEnabled));
+      navBtn.setAttribute('aria-pressed', String(is3DTerrainEnabled));
+
+      if (is3DTerrainEnabled) {
+        badge.textContent = 'Ναι';
+        badge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-[#14324c] text-white';
+        navBtn.className = 'w-12 h-12 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 border border-amber-600 flex flex-col items-center justify-center font-extrabold text-xs leading-tight transition cursor-pointer';
+        applyTerrainAndArcLayers();
+        mlMap.easeTo({ pitch: 48, duration: 600 });
+      } else {
+        badge.textContent = 'Όχι';
+        badge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-slate-200 text-slate-700';
+        navBtn.className = 'w-12 h-12 rounded-xl bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-200/80 flex flex-col items-center justify-center text-[#14324c] font-extrabold text-xs leading-tight transition cursor-pointer';
+        mlMap.setTerrain(null);
+        mlMap.easeTo({ pitch: 0, duration: 500 });
+      }
+    }
+
+    function zoomInMap() {
+      if (mlMap) mlMap.zoomIn({ duration: 260 });
+    }
+
+    function zoomOutMap() {
+      if (mlMap) mlMap.zoomOut({ duration: 260 });
+    }
+
+    function resetGreeceView() {
+      if (mlMap) {
+        mlMap.flyTo({ center: [24.2, 38.2], zoom: 6.1, bearing: 0, pitch: is3DTerrainEnabled ? 35 : 0, duration: 750 });
+      }
+    }
+
+    // =========================================================================
+    // 5. GIS THEMATIC OVERLAYS & STRICT VOLCANO DISCOVERY MARKERS
+    // =========================================================================
+    let markersInitialized = false;
+
+    function createVolcanoSVG(sizePx) {
+      return `
+        <svg width="${sizePx}" height="${sizePx}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M8 56L24 24H40L56 56H8Z" fill="#7c2d12" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M24 24H40L43 31L37 28L34 37L30 29L25 35L24 24Z" fill="#ef4444"/>
+          <circle cx="32" cy="14" r="4" fill="#cbd5e1" opacity="0.9"/>
+          <circle cx="38" cy="10" r="3" fill="#e2e8f0" opacity="0.85"/>
+        </svg>
+      `;
+    }
+
+    function initAllMarkers() {
+      if (markersInitialized || !mlMap) return;
+      markersInitialized = true;
+
+      // 1) Physical Labels (Mountain Ranges & Seas)
+      PHYSICAL_LABELS.forEach((item) => {
+        const el = document.createElement('div');
+        el.className = `gis-physical-label ${item.kind === 'sea' ? 'gis-physical-sea' : 'gis-physical-mountain'}`;
+        el.textContent = item.name;
+        const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([item.lng, item.lat])
+          .addTo(mlMap);
+        physicalMarkers.push({ item, el, marker });
+      });
+
+      // 2) Place Labels (Cities & Islands)
+      PLACE_LABELS.forEach((item) => {
+        const el = document.createElement('div');
+        el.className = 'gis-place-label';
+        el.textContent = item.name;
+        const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([item.lng, item.lat])
+          .addTo(mlMap);
+        placeMarkers.push({ item, el, marker });
+      });
+
+      // 3) 4 Active Volcanoes (Strict Student Discovery)
+      Object.values(volcanoes).forEach((v) => {
+        const root = document.createElement('div');
+        root.className = 'volcano-marker-root';
+
+        const iconBtn = document.createElement('button');
+        iconBtn.type = 'button';
+        iconBtn.className = 'volcano-icon-btn';
+        iconBtn.setAttribute('aria-label', `${v.label} — Άνοιγμα πληροφοριών`);
+        iconBtn.innerHTML = createVolcanoSVG(18);
+        iconBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          onVolcanoSelected(v.id);
+        });
+
+        const labelBtn = document.createElement('button');
+        labelBtn.type = 'button';
+        labelBtn.className = 'volcano-map-label';
+        labelBtn.textContent = v.label;
+        labelBtn.setAttribute('aria-label', `Ανακάλυψη: ${v.label}`);
+        labelBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          onVolcanoSelected(v.id);
+        });
+
+        root.appendChild(iconBtn);
+        root.appendChild(labelBtn);
+
+        const marker = new maplibregl.Marker({ element: root, anchor: 'left' })
+          .setLngLat([v.lng, v.lat])
+          .addTo(mlMap);
+
+        volcanoMarkers[v.id] = { marker, root, iconBtn, labelBtn };
+      });
+
+      syncAllOverlaysAndVolcanoes();
+    }
+
+    function syncAllOverlaysAndVolcanoes() {
+      if (!mlMap) return;
+      const z = mlMap.getZoom();
+      const threshold = appState.discoveryZoom;
+
+      // Update Zoom readouts
+      const zStr = z.toFixed(1);
+      const legendZoom = document.getElementById('legendZoomBadge');
+      if (legendZoom) legendZoom.textContent = `Zoom: ${zStr}`;
+      const liveZoom = document.getElementById('liveZoomReadout');
+      if (liveZoom) liveZoom.textContent = `Τρέχον Zoom: ${zStr}`;
+
+      // 1) Physical Labels
+      physicalMarkers.forEach(({ item, el }) => {
+        el.style.display = layerVisibility.physical && z < 11.2 ? 'block' : 'none';
+        const base = item.kind === 'sea' ? 11 : 10;
+        el.style.fontSize = `${Math.round(base * currentFontScale)}px`;
+      });
+
+      // 2) Place Labels
+      placeMarkers.forEach(({ item, el }) => {
+        el.style.display = layerVisibility.places && z < 10.2 ? 'block' : 'none';
+        const base = item.kind === 'city' ? 11.5 : 10.5;
+        el.style.fontSize = `${Math.round(base * currentFontScale)}px`;
+      });
+
+      // 3) Strict Volcano Discovery Visibility & Proportional Scaling
+      // Label scales smoothly from 9.5px at discoveryZoom up to 15.5px at higher zoom
+      const rawLabelSize = Math.max(9.5, Math.min(15.5, 9.5 + (z - threshold) * 1.5));
+      const scaledLabelSize = Math.round(rawLabelSize * currentFontScale * 10) / 10;
+      // Discovered SVG volcano icon scales proportionally from 13px (low zoom) to 24px (high zoom)
+      const iconSize = Math.round(Math.max(13, Math.min(24, 13 + (z - 5.5) * 1.6)));
+
+      Object.values(volcanoes).forEach((v) => {
+        const m = volcanoMarkers[v.id];
+        if (!m) return;
+
+        if (!v.discovered) {
+          // UNDISCOVERED: 100% hidden when zoom < discoveryZoom
+          if (z < threshold) {
+            m.root.style.display = 'none';
+            m.root.style.opacity = '0';
+            m.root.style.pointerEvents = 'none';
+          } else {
+            // Show ONLY subtle natural cartographic text label (no box, no icon)
+            m.root.style.display = 'flex';
+            m.root.style.opacity = '1';
+            m.iconBtn.style.display = 'none';
+            m.labelBtn.style.display = 'inline-block';
+            m.labelBtn.style.fontSize = `${scaledLabelSize}px`;
+          }
+        } else {
+          // DISCOVERED: small scaling SVG icon always visible; hide text label at zoom < discoveryZoom
+          m.root.style.display = 'flex';
+          m.root.style.opacity = '1';
+          m.iconBtn.style.display = 'flex';
+          const svg = m.iconBtn.querySelector('svg');
+          if (svg) {
+            svg.setAttribute('width', String(iconSize));
+            svg.setAttribute('height', String(iconSize));
+          }
+          if (z >= threshold) {
+            m.labelBtn.style.display = 'inline-block';
+            m.labelBtn.style.fontSize = `${scaledLabelSize}px`;
+          } else {
+            m.labelBtn.style.display = 'none';
+          }
+        }
+      });
+    }
+
+    function toggleThematicLayer(key, visible) {
+      layerVisibility[key] = visible;
+      if (key === 'arc' && mlMap && mlMap.getLayer('volcanic-arc-line')) {
+        mlMap.setLayoutProperty('volcanic-arc-line', 'visibility', visible ? 'visible' : 'none');
+      }
+      syncAllOverlaysAndVolcanoes();
+    }
+
+    function onVolcanoSelected(vId) {
+      const v = volcanoes[vId];
+      if (!v) return;
+      if (!v.discovered) {
+        v.discovered = true;
+        updateDiscoveryCounters();
+        syncAllOverlaysAndVolcanoes();
+      }
+      openVolcanoModal(vId);
+    }
+
+    function updateDiscoveryCounters() {
+      const count = Object.values(volcanoes).filter((v) => v.discovered).length;
+      document.getElementById('topDiscoveryCounter').textContent = `Ανακαλύφθηκαν: ${count} / 4`;
+      document.getElementById('legendDiscoveryStatus').textContent = `Εντοπίστηκαν: ${count}/4`;
+      const row = document.getElementById('legendVolcanoRow');
+      if (count > 0) {
+        row.classList.remove('hidden');
+        row.classList.add('flex');
+      } else {
+        row.classList.add('hidden');
+        row.classList.remove('flex');
+      }
+    }
+
+    // =========================================================================
+    // 6. VERIFIED WIKIMEDIA COMMONS IMAGE LOADER (WITH AUTOMATIC API FALLBACK)
+    // =========================================================================
+    const wikiApiUrlCache = {};
+
+    async function fetchWikiDirectUrl(filename) {
+      if (wikiApiUrlCache[filename]) return wikiApiUrlCache[filename];
+      const apiUrl = `https://commons.wikimedia.org/w/api.php?action=query&titles=File:${encodeURIComponent(filename)}&prop=imageinfo&iiprop=url&iiurlwidth=1200&format=json&origin=*`;
+      const resp = await fetch(apiUrl);
+      if (!resp.ok) throw new Error('Wikimedia API HTTP error');
+      const data = await resp.json();
+      const pages = data && data.query && data.query.pages;
+      if (!pages) throw new Error('No pages');
+      const page = Object.values(pages)[0];
+      const info = page && page.imageinfo && page.imageinfo[0];
+      const resolved = info && (info.thumburl || info.url);
+      if (!resolved) throw new Error('No resolved URL');
+      wikiApiUrlCache[filename] = resolved;
+      return resolved;
+    }
+
+    function loadWikiImage(imgEl, photoObj, options = {}) {
+      const { onStart, onDone, onAllFail } = options;
+      const token = String(Date.now() + Math.random());
+      imgEl.dataset.loadToken = token;
+      imgEl.referrerPolicy = 'no-referrer';
+      imgEl.onerror = null;
+      imgEl.onload = null;
+
+      if (onStart) onStart();
+
+      const finishOk = () => {
+        if (imgEl.dataset.loadToken !== token) return;
+        if (onDone) onDone();
+      };
+
+      const finishFail = () => {
+        if (imgEl.dataset.loadToken !== token) return;
+        if (onAllFail) onAllFail();
+      };
+
+      // 1) Custom Base64 DataURL uploaded by teacher
+      if (photoObj.custom && photoObj.custom.trim() !== '') {
+        imgEl.onload = finishOk;
+        imgEl.onerror = finishFail;
+        imgEl.src = photoObj.custom.trim();
+        return;
+      }
+
+      // 2) Primary Special:FilePath -> 3) Wikimedia Commons CORS API fallback
+      imgEl.onload = finishOk;
+      imgEl.onerror = () => {
+        if (imgEl.dataset.loadToken !== token) return;
+        fetchWikiDirectUrl(photoObj.wikiFile)
+          .then((directUrl) => {
+            if (imgEl.dataset.loadToken !== token) return;
+            imgEl.onload = finishOk;
+            imgEl.onerror = finishFail;
+            imgEl.src = directUrl;
+          })
+          .catch(finishFail);
+      };
+      imgEl.src = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(photoObj.wikiFile)}?width=1200`;
+    }
+
+    // =========================================================================
+    // 7. EDUCATIONAL VOLCANO MODAL, LIGHTBOX & GREEK TEXT-TO-SPEECH
+    // =========================================================================
+    let activeModalVolcanoId = null;
+    let activeModalPhotoIdx = 0;
+
+    function buildPhotoAttributionHTML(photoObj) {
+      if (photoObj.custom && photoObj.custom.trim() !== '') {
+        return `<span>📷 Τοπική εκπαιδευτική φωτογραφία (Ενσωματωμένη από τον εκπαιδευτικό)</span>`;
+      }
+      return `
+        <span>
+          📷 Φωτ.: <b>${photoObj.author}</b> • Άδεια:
+          <a href="${photoObj.licenseUrl}" target="_blank" rel="noopener noreferrer" class="underline text-amber-300 hover:text-amber-200 font-bold">${photoObj.license}</a>
+          • Πηγή:
+          <a href="${photoObj.commonsUrl}" target="_blank" rel="noopener noreferrer" class="underline text-sky-300 hover:text-sky-200 font-bold">Wikimedia Commons ↗</a>
+        </span>
+      `;
+    }
+
+    function openVolcanoModal(vId) {
+      const v = volcanoes[vId];
+      if (!v) return;
+      stopReadAloud();
+      activeModalVolcanoId = vId;
+      activeModalPhotoIdx = 0;
+
+      document.getElementById('modalTitle').textContent = v.title;
+      document.getElementById('modalSubtitle').textContent = v.subtitle;
+
+      document.getElementById('geoArcPosition').textContent = v.geoArcPosition;
+      document.getElementById('geoType').textContent = v.geoType;
+      document.getElementById('geoAge').textContent = v.geoAge;
+      document.getElementById('geoElevation').textContent = v.geoElevation;
+      document.getElementById('geoLastEruption').textContent = v.geoLastEruption;
+      document.getElementById('geoRocks').textContent = v.geoRocks;
+      document.getElementById('geoCurrentStatus').textContent = v.geoCurrentStatus;
+
+      const refAnchor = document.getElementById('modalRefLinkAnchor');
+      const refLabel = document.getElementById('modalRefLinkLabel');
+      refAnchor.href = v.refUrl || 'https://geotreasures.eagme.gr/ifaisteia';
+      refLabel.textContent = `Επίσημη σελίδα ΕΑΓΜΕ: ${v.shortName} ↗`;
+
+      for (let i = 0; i < 3; i++) {
+        const thumbEl = document.getElementById(`modalThumbImg${i}`);
+        loadWikiImage(thumbEl, v.photos[i]);
+      }
+
+      selectModalPhoto(0);
+
+      const modal = document.getElementById('volcanoModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function selectModalPhoto(idx) {
+      if (!activeModalVolcanoId) return;
+      const v = volcanoes[activeModalVolcanoId];
+      activeModalPhotoIdx = (idx + 3) % 3;
+      const photoObj = v.photos[activeModalPhotoIdx];
+
+      const spinner = document.getElementById('modalImgSpinner');
+      const errBox = document.getElementById('modalImgErrorBox');
+      const mainImg = document.getElementById('modalMainImg');
+
+      loadWikiImage(mainImg, photoObj, {
+        onStart: () => {
+          spinner.classList.remove('hidden');
+          errBox.classList.add('hidden');
+          errBox.classList.remove('flex');
+        },
+        onDone: () => {
+          spinner.classList.add('hidden');
+        },
+        onAllFail: () => {
+          spinner.classList.add('hidden');
+          errBox.classList.remove('hidden');
+          errBox.classList.add('flex');
+        }
+      });
+
+      const shortTab = photoObj.tabLabel.replace(/^\d+\.\s*/, '');
+      document.getElementById('modalPhotoBadge').textContent = `${activeModalPhotoIdx + 1}/3 • ${shortTab}`;
+      document.getElementById('modalMainCaption').textContent = photoObj.caption;
+      document.getElementById('modalPhotoAttributionOverlay').innerHTML = buildPhotoAttributionHTML(photoObj);
+
+      for (let i = 0; i < 3; i++) {
+        const tabBtn = document.getElementById(`modalTabBtn${i}`);
+        tabBtn.className = i === activeModalPhotoIdx
+          ? 'py-2 px-2 rounded-xl border border-[#14324c] bg-[#14324c] text-white text-[11px] sm:text-xs font-extrabold truncate cursor-pointer transition shadow-sm'
+          : 'py-2 px-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] sm:text-xs font-bold truncate cursor-pointer transition';
+
+        const thumbBtn = document.getElementById(`modalThumbBtn${i}`);
+        thumbBtn.className = i === activeModalPhotoIdx
+          ? 'relative rounded-xl overflow-hidden border-2 border-[#c83e2b] h-16 sm:h-20 bg-slate-900 text-left cursor-pointer transition shadow-sm'
+          : 'relative rounded-xl overflow-hidden border-2 border-transparent opacity-70 hover:opacity-100 h-16 sm:h-20 bg-slate-900 text-left cursor-pointer transition';
+      }
+    }
+
+    function stepModalPhoto(delta) {
+      if (!activeModalVolcanoId) return;
+      selectModalPhoto(activeModalPhotoIdx + delta);
+    }
+
+    function retryActiveModalPhoto() {
+      selectModalPhoto(activeModalPhotoIdx);
+    }
+
+    async function handleQuickModalPhotoUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file || !activeModalVolcanoId) return;
+      try {
+        const dataUrl = await compressImageFileToBase64(file);
+        volcanoes[activeModalVolcanoId].photos[activeModalPhotoIdx].custom = dataUrl;
+        persistState();
+        openVolcanoModal(activeModalVolcanoId);
+        selectModalPhoto(activeModalPhotoIdx);
+      } catch (e) {}
+    }
+
+    function closeVolcanoModal() {
+      stopReadAloud();
+      const modal = document.getElementById('volcanoModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function openLightbox() {
+      if (!activeModalVolcanoId) return;
+      syncLightboxContent();
+      const lb = document.getElementById('photoLightbox');
+      lb.classList.remove('hidden');
+      lb.classList.add('flex');
+    }
+
+    function syncLightboxContent() {
+      document.getElementById('lightboxImg').src = document.getElementById('modalMainImg').src;
+      document.getElementById('lightboxCaption').textContent = document.getElementById('modalMainCaption').textContent;
+      document.getElementById('lightboxAttributionOverlay').innerHTML = document.getElementById('modalPhotoAttributionOverlay').innerHTML;
+    }
+
+    function closeLightbox() {
+      const lb = document.getElementById('photoLightbox');
+      lb.classList.add('hidden');
+      lb.classList.remove('flex');
+    }
+
+    // Greek Web Speech API Synthesis (el-GR)
+    let isSpeaking = false;
+
+    function toggleReadAloud() {
+      if (!('speechSynthesis' in window) || !activeModalVolcanoId) return;
+      if (isSpeaking) {
+        stopReadAloud();
+        return;
+      }
+      const v = volcanoes[activeModalVolcanoId];
+      const text = `${v.title}. ${v.geoArcPosition} Τύπος ηφαιστείου: ${v.geoType} Ηλικία έναρξης δράσης: ${v.geoAge} Υψόμετρο: ${v.geoElevation} Τελευταία έκρηξη: ${v.geoLastEruption} Κύρια πετρώματα: ${v.geoRocks} Σημερινή κατάσταση: ${v.geoCurrentStatus}`;
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'el-GR';
+      utter.rate = 0.96;
+      utter.onend = () => {
+        isSpeaking = false;
+        document.getElementById('readAloudLabel').textContent = 'Ανάγνωση';
+      };
+      utter.onerror = () => {
+        isSpeaking = false;
+        document.getElementById('readAloudLabel').textContent = 'Ανάγνωση';
+      };
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utter);
+      isSpeaking = true;
+      document.getElementById('readAloudLabel').textContent = 'Διακοπή';
+    }
+
+    function stopReadAloud() {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      isSpeaking = false;
+      const lbl = document.getElementById('readAloudLabel');
+      if (lbl) lbl.textContent = 'Ανάγνωση';
+    }
+
+    // =========================================================================
+    // 8. ACCESSIBILITY, FLOATING PANELS & KEYBOARD NAVIGATION
+    // =========================================================================
+    function toggleFloatingPanel(panelId) {
+      const target = document.getElementById(panelId);
+      const willOpen = target.classList.contains('hidden');
+      closeAllFloatingPanels();
+      if (willOpen) {
+        target.classList.remove('hidden');
+        if (panelId === 'layersPanel') document.getElementById('layersPanelBtn').setAttribute('aria-expanded', 'true');
+        if (panelId === 'a11yPanel') document.getElementById('a11yPanelBtn').setAttribute('aria-expanded', 'true');
+      }
+    }
+
+    function closeAllFloatingPanels() {
+      ['layersPanel', 'a11yPanel'].forEach((id) => {
+        document.getElementById(id).classList.add('hidden');
+      });
+      document.getElementById('layersPanelBtn').setAttribute('aria-expanded', 'false');
+      document.getElementById('a11yPanelBtn').setAttribute('aria-expanded', 'false');
+    }
+
+    function toggleLegend() {
+      const body = document.getElementById('legendBody');
+      const btn = document.getElementById('legendToggleBtn');
+      const hidden = body.classList.toggle('hidden');
+      btn.textContent = hidden ? '+' : '−';
+    }
+
+    function setFontScale(scale) {
+      currentFontScale = scale;
+      document.body.classList.remove('a11y-scale-125', 'a11y-scale-150');
+      if (scale === 1.25) document.body.classList.add('a11y-scale-125');
+      if (scale === 1.5) document.body.classList.add('a11y-scale-150');
+
+      document.querySelectorAll('.scale-btn').forEach((btn) => {
+        const active = parseFloat(btn.dataset.scale) === scale;
+        btn.className = active
+          ? 'scale-btn py-2 rounded-xl border border-[#14324c] bg-[#14324c] text-white text-xs font-extrabold cursor-pointer transition'
+          : 'scale-btn py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-extrabold cursor-pointer transition';
+      });
+      syncAllOverlaysAndVolcanoes();
+    }
+
+    function toggleHighContrastMode() {
+      isHighContrastMode = !isHighContrastMode;
+      document.body.classList.toggle('high-contrast-ui', isHighContrastMode);
+      const badge = document.getElementById('highContrastBadge');
+      document.getElementById('highContrastToggleBtn').setAttribute('aria-pressed', String(isHighContrastMode));
+      if (isHighContrastMode) {
+        badge.textContent = 'Ναι';
+        badge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-[#14324c] text-white';
+        if (currentBasemap !== 'positron') switchBasemap('positron');
+      } else {
+        badge.textContent = 'Όχι';
+        badge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-slate-200 text-slate-700';
+        if (currentBasemap === 'positron') switchBasemap('liberty');
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const lightboxOpen = !document.getElementById('photoLightbox').classList.contains('hidden');
+      const modalOpen = !document.getElementById('volcanoModal').classList.contains('hidden');
+
+      if (e.key === 'Escape') {
+        if (lightboxOpen) closeLightbox();
+        else if (modalOpen) closeVolcanoModal();
+        else if (teacherDrawerOpen) toggleTeacherDrawer(false);
+        else closeAllFloatingPanels();
+        return;
+      }
+
+      if (lightboxOpen) {
+        if (e.key === 'ArrowLeft') { stepModalPhoto(-1); syncLightboxContent(); }
+        if (e.key === 'ArrowRight') { stepModalPhoto(1); syncLightboxContent(); }
+        return;
+      }
+
+      if (modalOpen) {
+        if (e.key === 'ArrowLeft') stepModalPhoto(-1);
+        if (e.key === 'ArrowRight') stepModalPhoto(1);
+        return;
+      }
+
+      const panStep = 110;
+      if (e.key === 'ArrowUp') { e.preventDefault(); if (mlMap) mlMap.panBy([0, -panStep], { duration: 180 }); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); if (mlMap) mlMap.panBy([0, panStep], { duration: 180 }); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); if (mlMap) mlMap.panBy([-panStep, 0], { duration: 180 }); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); if (mlMap) mlMap.panBy([panStep, 0], { duration: 180 }); }
+      else if (e.key === '+' || e.key === '=') { zoomInMap(); }
+      else if (e.key === '-' || e.key === '_') { zoomOutMap(); }
+      else if (e.key === 'r' || e.key === 'R' || e.key === 'ρ' || e.key === 'Ρ') { resetGreeceView(); }
+    });
+
+    // =========================================================================
+    // 9. EDUCATOR MODE & STANDALONE HTML EXPORT
+    // =========================================================================
+    let teacherDrawerOpen = false;
+
+    function toggleTeacherDrawer(forceState) {
+      teacherDrawerOpen = typeof forceState === 'boolean' ? forceState : !teacherDrawerOpen;
+      const drawer = document.getElementById('teacherDrawer');
+      document.getElementById('teacherToggleBtn').setAttribute('aria-expanded', String(teacherDrawerOpen));
+      if (teacherDrawerOpen) {
+        closeAllFloatingPanels();
+        drawer.classList.remove('translate-x-full');
+        drawer.classList.add('translate-x-0');
+        document.getElementById('discoveryZoomSlider').value = appState.discoveryZoom;
+        document.getElementById('discoveryZoomValue').textContent = appState.discoveryZoom.toFixed(1);
+        if (mlMap) {
+          document.getElementById('liveZoomReadout').textContent = `Τρέχον Zoom: ${mlMap.getZoom().toFixed(1)}`;
+        }
+        renderTwelvePhotosManager();
+      } else {
+        drawer.classList.add('translate-x-full');
+        drawer.classList.remove('translate-x-0');
+      }
+    }
+
+    function updateDiscoveryZoom(val) {
+      appState.discoveryZoom = parseFloat(val);
+      document.getElementById('discoveryZoomValue').textContent = appState.discoveryZoom.toFixed(1);
+      persistState();
+      syncAllOverlaysAndVolcanoes();
+    }
+
+    function resetDiscoveries() {
+      Object.values(volcanoes).forEach((v) => { v.discovered = false; });
+      updateDiscoveryCounters();
+      syncAllOverlaysAndVolcanoes();
+      showTeacherToast('Επαναφορά ανακαλύψεων (0/4) για το επόμενο τμήμα.');
+    }
+
+    function revealAllVolcanoes() {
+      Object.values(volcanoes).forEach((v) => { v.discovered = true; });
+      updateDiscoveryCounters();
+      syncAllOverlaysAndVolcanoes();
+      showTeacherToast('Εμφανίστηκαν και τα 4 ηφαίστεια (4/4).');
+    }
+
+    function flyToVolcano(vId) {
+      const v = volcanoes[vId];
+      if (!v || !mlMap) return;
+      toggleTeacherDrawer(false);
+      mlMap.flyTo({ center: [v.lng, v.lat], zoom: Math.max(appState.discoveryZoom + 0.6, 10.8), duration: 850 });
+    }
+
+    function compressImageFileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Read error'));
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Decode error'));
+          img.onload = () => {
+            const maxW = 1400;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxW) {
+              h = Math.round((h * maxW) / w);
+              w = maxW;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.85));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function updateCustomPhotosCounter() {
+      let count = 0;
+      Object.values(volcanoes).forEach((v) => {
+        v.photos.forEach((p) => { if (p.custom) count++; });
+      });
+      const el = document.getElementById('customPhotosCounter');
+      if (el) el.textContent = `${count}/12 τοπικές`;
+    }
+
+    function renderTwelvePhotosManager() {
+      const container = document.getElementById('allTwelvePhotosManager');
+      if (!container) return;
+      container.innerHTML = '';
+
+      ['methana', 'milos', 'santorini', 'nisyros'].forEach((vId) => {
+        const v = volcanoes[vId];
+        const block = document.createElement('div');
+        block.className = 'bg-[#faf8f5] border border-slate-200 rounded-2xl p-3 space-y-2.5';
+
+        block.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-[#14324c]">🌋 ${v.label}</span>
+            <button type="button" onclick="resetVolcanoPhotos('${vId}')" class="text-[10px] font-bold bg-slate-200 hover:bg-slate-300 text-slate-700 px-2 py-1 rounded-lg cursor-pointer transition">
+              ↺ Wikimedia
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            ${v.photos.map((p, idx) => `
+              <div class="relative rounded-xl border border-slate-300 bg-white overflow-hidden">
+                <label class="block cursor-pointer">
+                  <img id="mgrImg_${vId}_${idx}" src="" alt="${p.tabLabel}" referrerpolicy="no-referrer" class="w-full h-16 object-cover bg-slate-200" />
+                  <div class="px-1 py-1 text-[9.5px] font-bold text-slate-700 truncate text-center">${p.tabLabel}</div>
+                  <input type="file" accept="image/*" class="hidden" onchange="handleSingleSlotUpload(event, '${vId}', ${idx})" />
+                </label>
+              </div>
+            `).join('')}
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">Επίσημος Σύνδεσμος (URL)</label>
+            <input
+              type="url"
+              value="${v.refUrl || ''}"
+              onchange="updateVolcanoRefUrl('${vId}', this.value)"
+              placeholder="https://..."
+              class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] text-slate-800"
+            />
+          </div>
+        `;
+
+        container.appendChild(block);
+
+        v.photos.forEach((p, idx) => {
+          const imgEl = document.getElementById(`mgrImg_${vId}_${idx}`);
+          if (imgEl) loadWikiImage(imgEl, p);
+        });
+      });
+
+      updateCustomPhotosCounter();
+    }
+
+    async function handleSingleSlotUpload(event, vId, slotIdx) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressImageFileToBase64(file);
+        volcanoes[vId].photos[slotIdx].custom = dataUrl;
+        persistState();
+        renderTwelvePhotosManager();
+        showTeacherToast(`Η φωτογραφία ${slotIdx + 1} (${volcanoes[vId].label}) ενημερώθηκε.`);
+      } catch (e) {
+        showTeacherToast('Αδυναμία ανάγνωσης της εικόνας.');
+      }
+    }
+
+    function resetVolcanoPhotos(vId) {
+      volcanoes[vId].photos.forEach((p) => { p.custom = ''; });
+      persistState();
+      renderTwelvePhotosManager();
+      showTeacherToast(`Επαναφορά στις επαληθευμένες φωτογραφίες Wikimedia (${volcanoes[vId].label}).`);
+    }
+
+    function updateVolcanoRefUrl(vId, url) {
+      volcanoes[vId].refUrl = url.trim();
+      persistState();
+      showTeacherToast(`Ο σύνδεσμος για το ${volcanoes[vId].label} αποθηκεύτηκε.`);
+    }
+
+    function resetAllCustomData() {
+      appState = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      volcanoes = appState.volcanoes;
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      document.getElementById('discoveryZoomSlider').value = appState.discoveryZoom;
+      document.getElementById('discoveryZoomValue').textContent = appState.discoveryZoom.toFixed(1);
+      updateDiscoveryCounters();
+      syncAllOverlaysAndVolcanoes();
+      renderTwelvePhotosManager();
+      showTeacherToast('Επαναφορά όλων στις αρχικές προεπιλογές.');
+    }
+
+    function showTeacherToast(msg) {
+      const toast = document.getElementById('teacherToast');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 4200);
+    }
+
+    function exportSelfContainedHTML() {
+      const payload = {
+        discoveryZoom: appState.discoveryZoom,
+        volcanoes: Object.fromEntries(
+          Object.entries(volcanoes).map(([k, v]) => [
+            k,
+            {
+              refUrl: v.refUrl || '',
+              photos: v.photos.map((p) => ({ custom: p.custom || '' }))
+            }
+          ])
+        )
+      };
+
+      const embeddedEl = document.getElementById('embedded-educator-state');
+      if (embeddedEl) embeddedEl.textContent = JSON.stringify(payload);
+
+      const htmlString = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlString], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'geomorphological_map_greece.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showTeacherToast('Το αυτόνομο αρχείο geomorphological_map_greece.html κατέβηκε επιτυχώς.');
+    }
+
+    // =========================================================================
+    // 10. APPLICATION BOOTSTRAP
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      updateBasemapButtonsUI();
+      setFontScale(1);
+      updateDiscoveryCounters();
+      initMap();
+    });
+  </script>
+</body>
+</html>
